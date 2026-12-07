@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+<title>Deep Dive</title>
+<script><![CDATA[
+// Deep Dive launcher. jsDelivr won't serve .html as a page, but it serves .svg,
+// so this SVG swaps itself for a full-screen frame holding a real HTML page.
+(function () {
+  var GAME = 'https://cdn.jsdelivr.net/gh/Naxune002/deep-dive@main/d.js';
+  var X = 'http://www.w3.org/1999/xhtml';
+  var page = '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<style>html,body{margin:0;height:100%;background:#050a14}</style></head>' +
+    '<body><script>window.DEEP_DIVE_INLINE=true</' + 'script><script src="' + GAME + '"></' + 'script></body></html>';
+
+  var html = document.createElementNS(X, 'html');
+  var head = document.createElementNS(X, 'head');
+  var title = document.createElementNS(X, 'title');
+  var body = document.createElementNS(X, 'body');
+  var frame = document.createElementNS(X, 'iframe');
+  title.textContent = 'Deep Dive';
+  body.setAttribute('style', 'margin:0;background:#050a14;overflow:hidden');
+  frame.setAttribute('style', 'position:fixed;inset:0;width:100vw;height:100vh;border:0;display:block');
+  frame.setAttribute('allow', 'autoplay; clipboard-write');
+  frame.srcdoc = page;
+  head.appendChild(title);
+  body.appendChild(frame);
+  html.appendChild(head);
+  html.appendChild(body);
+  document.replaceChild(html, document.documentElement);
+  frame.onload = function () { try { frame.contentWindow.focus(); } catch (e) {} };
+})();
+]]></script>
+</svg>
