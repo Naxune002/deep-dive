@@ -107,7 +107,7 @@
 
   // ---------- ANSWER MATCHING ----------
   const norm = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/&/g, ' and ').replace(/[^a-z0-9#+ ]/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/['’‘`]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9#+ ]/g, ' ').replace(/\s+/g, ' ').trim()
     .replace(/^(the|a|an) /, '');
   const variants = (s) => {
     const v = new Set([s, s.replace(/ /g, '')]);
@@ -117,7 +117,7 @@
     return [...v];
   };
   const lev = (a, b) => {
-    if (Math.abs(a.length - b.length) > 2) return 9;
+    if (Math.abs(a.length - b.length) > 3) return 9;
     // Damerau distance (swapped letters count as one typo)
     const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
     for (let j = 0; j <= b.length; j++) d[0][j] = j;
@@ -127,6 +127,15 @@
         if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
       }
     return d[a.length][b.length];
+  };
+  // How many typos apart two words are, if close enough to count as a misspelling (else 0).
+  // Short words only get one slip, and not a swapped letter (so "goat" isn't read as "gnat").
+  const typo = (x, y) => {
+    const m = Math.min(x.length, y.length), max = m >= 13 ? 3 : m >= 8 ? 2 : m >= 4 ? 1 : 0;
+    if (!max) return 0;
+    const L = lev(x, y); if (L < 1 || L > max) return 0;
+    if (L === 1 && m <= 5 && x.length === y.length && [...x].sort().join('') !== [...y].sort().join('')) return 0;
+    return L;
   };
   // Returns { tier, answer } or null
   const check = (input, prompt) => {
@@ -140,7 +149,7 @@
         let d = 9;
         for (const x of iv) for (const y of av) {
           if (x === y) d = 0;
-          else if (y.length >= 5) d = Math.min(d, lev(x, y) <= (y.length >= 9 ? 2 : 1) ? lev(x, y) : 9);
+          else if (y.length >= 4) { const L = typo(x, y); if (L) d = Math.min(d, L); }
         }
         if (d < 9 && (!best || d < best.d || (d === best.d && ti + 1 > best.tier)))
           best = { d, tier: ti + 1, answer: display };
@@ -337,6 +346,445 @@
     p.t.forEach((list, i) => { p.t[i] = list.filter((a) => { const k = norm(a.split('/')[0]); if (!k || seen.has(k)) return false; seen.add(k); return true; }); });
   }
 
+  // ---------- MORE PROMPTS (batch 3) ----------
+  PROMPTS.push(
+    { q: 'Name a country in Asia', t: [
+      ['china','japan','india','south korea/korea','thailand'],
+      ['vietnam','philippines','indonesia','pakistan','north korea','singapore','malaysia','russia','israel','saudi arabia'],
+      ['iran','iraq','afghanistan','nepal','bangladesh','sri lanka','taiwan','mongolia','cambodia','turkey','syria','jordan','lebanon','united arab emirates/uae','qatar','kuwait'],
+      ['laos','myanmar/burma','bhutan','maldives','kazakhstan','uzbekistan','yemen','oman','bahrain','brunei','east timor/timor leste','georgia','armenia','azerbaijan'],
+      ['kyrgyzstan','tajikistan','turkmenistan','palestine','cyprus'] ] },
+    { q: 'Name a country in Africa', t: [
+      ['egypt','south africa','nigeria','kenya','morocco'],
+      ['ethiopia','ghana','madagascar','somalia','sudan','algeria','libya','tunisia','congo/democratic republic of the congo/drc','uganda','zimbabwe','tanzania'],
+      ['rwanda','cameroon','senegal','angola','mozambique','namibia','botswana','zambia','mali','niger','chad','ivory coast/cote divoire','south sudan','liberia','sierra leone'],
+      ['malawi','burundi','eritrea','djibouti','gabon','guinea','benin','togo','burkina faso','mauritania','lesotho','eswatini/swaziland','mauritius','seychelles','gambia/the gambia','central african republic/car','republic of the congo'],
+      ['cape verde/cabo verde','comoros','sao tome and principe/sao tome','equatorial guinea','guinea bissau','western sahara'] ] },
+    { q: 'Name a country in South America', t: [
+      ['brazil','argentina','chile','peru','colombia'],
+      ['venezuela','ecuador','bolivia'],
+      ['uruguay','paraguay'],
+      ['guyana','suriname'],
+      ['french guiana','falkland islands/falklands'] ] },
+    { q: 'Name a river', t: [
+      ['nile','amazon','mississippi','thames','hudson'],
+      ['colorado','danube','rhine','ganges','yangtze','seine','missouri','ohio','rio grande','potomac'],
+      ['mekong','volga','tigris','euphrates','jordan','st lawrence/saint lawrence','columbia','delaware','charles','tiber','yellow river/huang he','congo','zambezi','niger','indus','loire','elbe'],
+      ['orinoco','yukon','mackenzie','snake','arkansas','tennessee','susquehanna','shannon','severn','tay','po','ebro','tagus','douro','oder','vistula','dnieper','don','ob','yenisei','lena','amur','murray','darling','irrawaddy','brahmaputra','limpopo','orange','hooghly','arno','rhone','mosel/moselle','main','raritan','musconetcong'],
+      ['okavango','paraná/parana','uruguay','madeira','purus','xingu','sao francisco','salween','chao phraya','kolyma','pechora','dniester','neva','ural','syr darya','amu darya','sepik','fly','waikato','clutha','rubicon','styx','lethe','acheron','shatt al arab','senegal','ubangi','kasai','orontes','jhelum','chenab','sutlej'] ] },
+    { q: 'Name an ocean or sea', t: [
+      ['pacific','atlantic','indian','arctic','mediterranean'],
+      ['southern/antarctic','caribbean','red sea/red','dead sea/dead','black sea/black','north sea'],
+      ['caspian','baltic','arabian','south china','bering','sea of japan/east sea','adriatic','aegean','gulf of mexico','irish sea','sargasso'],
+      ['coral','tasman','ionian','tyrrhenian','ligurian','barents','kara','laptev','weddell','ross','yellow','east china','philippine','sulu','celebes','java','banda','timor','arafura','andaman','labrador','norwegian','greenland','beaufort','chukchi','okhotsk','sea of marmara/marmara','sea of azov/azov','salish','bismarck','solomon'],
+      ['white sea/white','sea of galilee','alboran','balearic','celtic','wadden','scotia','amundsen','bellingshausen','davis','lincoln','wandel','east siberian','pechora','sibuyan','camotes','bohol','molucca','halmahera','seram','flores','savu','bali','natuna','sea of crete','libyan','levantine','cilician','sea of the hebrides','inland sea/seto inland sea'] ] },
+    { q: 'Name a mountain or mountain range', t: [
+      ['everest/mount everest','rocky mountains/rockies','alps','himalayas','andes'],
+      ['kilimanjaro','mount fuji/fuji','appalachians/appalachian mountains','k2','mont blanc','matterhorn','denali/mount mckinley','mount rushmore/rushmore'],
+      ['sierra nevada','pyrenees','urals/ural mountains','mount olympus/olympus','mount rainier/rainier','mount st helens/st helens','smoky mountains/great smoky mountains','vesuvius','etna','adirondacks','catskills','pikes peak','mount whitney/whitney','mount washington','ben nevis','cascades/cascade range','atlas mountains/atlas','carpathians','apennines','annapurna','kangchenjunga'],
+      ['aconcagua','elbrus','vinson/mount vinson','kosciuszko','eiger','jungfrau','dolomites','zugspitze','hindu kush','karakoram','tian shan','pamir/pamirs','altai','caucasus','scandes','sierra madre','blue ridge','poconos','berkshires','white mountains','green mountains','teton/grand teton/tetons','mount hood/hood','shasta/mount shasta','mauna kea','mauna loa','table mountain','ararat/mount ararat','sinai/mount sinai','lhotse','makalu','nanga parbat','cho oyu','dhaulagiri','manaslu','kilauea','popocatepetl','chimborazo','cotopaxi','snowdon','scafell pike'],
+      ['ojos del salado','huascaran','illimani','fitz roy','cerro torre','rwenzori','drakensberg','simien','ruwenzori','puncak jaya/carstensz pyramid','aoraki/mount cook','mount erebus/erebus','haleakala','monadnock','katahdin','mount mitchell','schiehallion','kinabalu','trango towers','ama dablam','shishapangma','gasherbrum','broad peak','zagros','alborz','damavand','olympic mountains','brooks range','wind river range','sawtooth','bitterroot','uinta','wasatch','ozarks','ouachita','kittatinny','schooley mountain','ramapo'] ] },
+    { q: 'Name an island', t: [
+      ['hawaii','greenland','iceland','madagascar','australia'],
+      ['jamaica','cuba','puerto rico','ireland','great britain/britain','japan','sicily','bali','new zealand','manhattan','long island','fiji'],
+      ['crete','sardinia','corsica','cyprus','malta','tahiti','maui','oahu','borneo','sumatra','java','tasmania','sri lanka','new guinea','galapagos','bermuda','bahamas','aruba','barbados','alcatraz','easter island/rapa nui','staten island','martha s vineyard/marthas vineyard','nantucket'],
+      ['kauai','molokai','lanai','vancouver island','newfoundland','baffin island/baffin','ellesmere','hokkaido','honshu','kyushu','shikoku','okinawa','luzon','mindanao','sulawesi','zanzibar','mauritius','reunion','santorini','mykonos','rhodes','capri','ibiza','mallorca/majorca','tenerife','skye/isle of skye','isle of man','isle of wight','jersey','guernsey','anglesey','hispaniola','trinidad','tobago','st lucia/saint lucia','prince edward island','cape breton','mackinac','ellis island','liberty island','roosevelt island','coney island','fire island','block island','key west','sanibel','guam','saipan','svalbard','spitsbergen','faroe islands/faroes','sakhalin','hainan','taiwan','socotra','komodo','phuket','lombok','boracay','palawan','cebu'],
+      ['tristan da cunha','pitcairn','bouvet island/bouvet','kerguelen','st helena/saint helena','ascension','south georgia','novaya zemlya','wrangel island/wrangel','north sentinel/north sentinel island','surtsey','lord howe island','norfolk island','christmas island','cocos island','clipperton','jan mayen','heard island','tuvalu','nauru','kiribati','tonga','samoa','vanuatu','niue','rarotonga','bora bora','moorea','nuku hiva','lampedusa','pantelleria','elba','gozo','hydra','lindisfarne','iona','orkney','shetland','lundy','herm','sark','alderney'] ] },
+    { q: 'Name a reptile', t: [
+      ['snake','lizard','turtle','crocodile','alligator'],
+      ['tortoise','iguana','gecko','chameleon','komodo dragon','python','cobra','rattlesnake'],
+      ['sea turtle','boa/boa constrictor','anaconda','viper','gila monster','bearded dragon','monitor lizard/monitor','skink','caiman','garter snake','king cobra','black mamba/mamba','copperhead','cottonmouth/water moccasin','box turtle','snapping turtle'],
+      ['gharial/gavial','tuatara','basilisk','horned lizard/horned toad','frilled lizard','leatherback','loggerhead','green sea turtle','hawksbill','kemps ridley','galapagos tortoise','anole','corn snake','king snake/kingsnake','milk snake','ball python','reticulated python','taipan','sidewinder','adder','asp','krait','coral snake','tree snake','sea snake','glass lizard','slow worm','water monitor','uromastyx','agama','thorny devil','blue tongued skink','leopard gecko','crested gecko','tokay gecko','marine iguana','spiny tailed iguana','softshell turtle','map turtle','painted turtle','red eared slider/slider','musk turtle','mud turtle','terrapin','diamondback terrapin'],
+      ['mata mata/matamata','alligator snapping turtle','pig nosed turtle','fly river turtle','spectacled caiman','black caiman','dwarf crocodile','false gharial','saltwater crocodile/saltie','nile crocodile','chinese alligator','amphisbaenian/worm lizard','legless lizard','flying lizard/draco','satanic leaf tailed gecko/leaf tailed gecko','armadillo lizard','shingleback','knob tailed gecko','mexican beaded lizard/beaded lizard','tegu','caiman lizard','sungazer','fer de lance','bushmaster','gaboon viper','boomslang','inland taipan','eyelash viper','puff adder','rinkhals','hognose snake/hognose','blind snake','sunbeam snake','file snake','wart snake','rubber boa','rosy boa','sand boa','emerald tree boa','green tree python','carpet python','blood python','burmese python'] ] },
+    { q: 'Name a type of fish', t: [
+      ['salmon','tuna','goldfish','shark','trout'],
+      ['cod','bass','catfish','clownfish','swordfish','tilapia','carp','pufferfish/blowfish','piranha','sardine','mackerel','halibut'],
+      ['anchovy','herring','perch','pike','walleye','flounder','haddock','mahi mahi/dorado/dolphinfish','snapper/red snapper','grouper','barracuda','marlin','sturgeon','eel','betta/siamese fighting fish','guppy','angelfish','koi','minnow','sunfish','bluegill','crappie','barramundi','sole'],
+      ['sailfish','wahoo','pollock','hake','whiting','turbot','plaice','monkfish','anglerfish','lionfish','stonefish','triggerfish','parrotfish','wrasse','tang/blue tang','damselfish','tetra/neon tetra','molly','platy','swordtail','gourami','discus','oscar','cichlid','arowana','pacu','muskellunge/muskie','gar','bowfin','shad','smelt','sprat','pilchard','bream','roach','tench','chub','dace','zander','char/arctic char','grayling','whitefish','mullet','tarpon','bonefish','snook','redfish/red drum','drum','croaker','yellowtail','amberjack','cobia','pompano','skate','ray','hammerhead','great white'],
+      ['coelacanth','oarfish','hagfish','lamprey','lungfish','bichir','arapaima/pirarucu','paddlefish','sawfish','frogfish','handfish','mudskipper','archerfish','hatchetfish','lanternfish','viperfish','fangtooth','barreleye','blobfish','gulper eel','wolffish','lumpsucker','sculpin','opah/moonfish','john dory','orange roughy','toothfish/patagonian toothfish/chilean sea bass','sablefish/black cod','tilefish','lingcod','escolar','candiru','snakehead','mahseer','tigerfish','goliath tigerfish','wels catfish','remora','pipefish','seadragon','sea robin','flying fish','needlefish','halfbeak','sheepshead','tautog','scup','weakfish'] ] },
+    { q: 'Name a type of bread', t: [
+      ['white bread/white','whole wheat/wheat','sourdough','rye','baguette'],
+      ['bagel','croissant','pita','naan','cornbread','french bread','garlic bread','brioche','ciabatta','tortilla','english muffin','banana bread','multigrain'],
+      ['focaccia','challah','pumpernickel','biscuit','roll/dinner roll','bun','flatbread','soda bread','pretzel','sandwich bread','italian bread','texas toast','hawaiian rolls/hawaiian bread','monkey bread','zucchini bread','raisin bread','cinnamon bread','potato bread','matzo/matzah','breadsticks'],
+      ['chapati/roti','paratha','lavash','injera','arepa','ficelle','boule','batard','bloomer','cob','brown bread','sprouted bread/ezekiel bread','spelt','milk bread/shokupan','pan de sal/pandesal','bolillo','concha','hot cross bun','scone','crumpet','muffin','popover','hushpuppy/hush puppies','johnnycake','fry bread','damper','bannock','stollen','panettone','pandoro','kulich','babka','rugbrod','knackebrod/crispbread','grissini','pain de mie','fougasse','pita pocket','pide','simit','taboon','barbari','sangak','puri','bhatura','kulcha','appam','dosa'],
+      ['vollkornbrot','zopf','bauernbrot','borodinsky','limpa','lefse','tunnbrod','flatbrod','piadina','carta di musica','pane carasau','michetta','pan de muerto','pao de queijo','chipa','cuban bread','pan sobao','bammy','roti canai','khachapuri','lepinja','pogaca','tsoureki','pagnotta','miche','sally lunn','bara brith','barm cake','stottie','oatcake','farl','soda farl','potato farl','manchet','anadama','salt rising bread','sopaipilla','gordita','memela','tlayuda'] ] },
+    { q: 'Name a dessert', t: [
+      ['ice cream','cake','cookie/cookies','pie','brownie/brownies'],
+      ['cheesecake','cupcake','pudding','apple pie','chocolate cake','donut/doughnut','tiramisu','cobbler','sundae','muffin','fudge','candy'],
+      ['creme brulee','mousse','flan','pavlova','trifle','banana split','milkshake','gelato','sorbet','tart','eclair','cannoli','macaron','churro','key lime pie','pecan pie','pumpkin pie','carrot cake','red velvet','jello/jell o/gelatin','rice pudding','bread pudding','sherbet','frozen yogurt/froyo','smores','popsicle','strawberry shortcake','lava cake','oreo'],
+      ['baklava','profiterole','panna cotta','souffle','crepe','creme caramel','cream puff','napoleon/mille feuille','opera cake','black forest cake/black forest','baked alaska','bananas foster','crisp/apple crisp','crumble','blondie','whoopie pie','lemon bars/lemon bar','rugelach','strudel','sticky toffee pudding','eton mess','bakewell tart','spotted dick','banoffee pie/banoffee','tres leches','mochi','affogato','semifreddo','zabaglione','sfogliatella','cassata','gulab jamun','kulfi','halva/halwa','turkish delight','pastel de nata/egg tart','churros','beignet','funnel cake','sopapilla','angel food cake','pound cake','bundt cake','madeleine','financier','clafoutis','tarte tatin','galette','fruitcake','yule log/buche de noel','gingerbread'],
+      ['kouign amann','canele','paris brest','croquembouche','charlotte','dacquoise','gateau basque','far breton','kladdkaka','princess cake/prinsesstarta','semla','kanelbulle','pashka','medovik','napoleonka','sachertorte','linzer torte','dobos torte','esterhazy','kaiserschmarrn','germknodel','apfelstrudel','punschkrapfen','rasgulla','jalebi','kheer','barfi','ras malai','sandesh','dango','dorayaki','taiyaki','anmitsu','bingsu','halo halo','bibingka','leche flan','brigadeiro','quindim','alfajor','dulce de leche','cajeta','buñuelo/bunuelo','sopa borracha','pastafrola','basbousa','kunafa/knafeh','umm ali','malva pudding','koeksister','melktert','lamington','anzac biscuit','hokey pokey','jam roly poly','syllabub','cranachan','figgy pudding','spice cake','hummingbird cake','shoofly pie','chess pie','sugar cream pie','buckeye','icebox cake'] ] },
+    { q: 'Name a drink', t: [
+      ['water','coffee','tea','milk','soda/pop'],
+      ['juice','orange juice','lemonade','coke/coca cola/cola','beer','wine','hot chocolate/hot cocoa','pepsi','sprite','milkshake','smoothie','apple juice'],
+      ['iced tea','gatorade','sweet tea','root beer','ginger ale','dr pepper','mountain dew','sparkling water/seltzer','energy drink','red bull','coconut water','chocolate milk','latte','cappuccino','espresso','green tea','kombucha','eggnog','cider/apple cider','margarita','mojito','champagne','vodka','whiskey/whisky','rum','tequila'],
+      ['matcha','chai','bubble tea/boba','horchata','lassi','mocha','americano','macchiato','cortado','frappuccino','cold brew','yerba mate/mate','sake','soju','mead','sangria','pina colada','martini','old fashioned','manhattan','cosmopolitan','daiquiri','negroni','mimosa','bloody mary','gin and tonic','gin','brandy','cognac','port','sherry','prosecco','limoncello','absinthe','vermouth','shirley temple','arnold palmer','cream soda','tonic water','club soda','fanta','7up/seven up','hibiscus tea/agua de jamaica','agua fresca','kefir','buttermilk','oat milk','almond milk','soy milk','protein shake'],
+      ['kvass','ayran','doogh','tepache','pulque','chicha','atole','champurrado','sikhye','sujeonggwa','barley tea/boricha','mugicha','genmaicha','hojicha','pu erh','rooibos','tisane','sbiten','boza','salep','sahlab','jallab','tamarind juice','sugarcane juice','falooda','thandai','sharbat','nimbu pani','jaljeera','teh tarik','kopi','vietnamese iced coffee/ca phe sua da','egg coffee','irish coffee','posset','wassail','glogg/gluhwein/mulled wine','grog','toddy/hot toddy','sazerac','sidecar','pisco sour','caipirinha','paloma','michelada','aperol spritz/spritz','bellini','kir','pastis','ouzo','raki','arak','grappa','slivovitz','palinka','baijiu','shochu','makgeolli','tuba','palm wine','kumis/koumiss','switchel','shrub','egg cream','sarsaparilla','birch beer','moxie','malta','irn bru'] ] },
+    { q: 'Name a nut or seed', t: [
+      ['peanut','almond','walnut','cashew','sunflower seed/sunflower seeds'],
+      ['pecan','pistachio','hazelnut/filbert','macadamia','pumpkin seed/pumpkin seeds/pepita','chia seed/chia','sesame seed/sesame','coconut','acorn','brazil nut'],
+      ['pine nut/pignoli','chestnut','flax seed/flaxseed/linseed','poppy seed','hemp seed/hemp','watermelon seed','apple seed','corn/kernel','mustard seed','caraway','fennel seed'],
+      ['quinoa','buckwheat','millet','amaranth','cumin seed','coriander seed','nigella seed/black seed/nigella','cardamom','anise/aniseed','dill seed','celery seed','beechnut','hickory nut','butternut','black walnut','kola nut','candlenut','tiger nut','areca nut/betel nut','ginkgo nut/ginkgo','lotus seed','sacha inchi','pili nut','sorghum','wheat berry','rye','oat','barley'],
+      ['mongongo','marula','baru nut','cashew apple','monkey puzzle nut','bunya nut','kurrajong seed','wattleseed','paradise nut','sapucaia','chilean hazelnut/gevuina','jack bean','safflower seed','perilla seed','basil seed/sabja','psyllium','teff','fonio','canary seed','nigerseed/niger seed','lotus nut','water chestnut','horse chestnut/conker','buckeye','yellowhorn','jojoba seed','argan','shea nut','cola nut','malabar chestnut','breadnut','ramon nut'] ] },
+    { q: 'Name a kitchen utensil', t: [
+      ['spoon','fork','knife','spatula','whisk'],
+      ['ladle','tongs','peeler','can opener','grater','rolling pin','measuring cup','measuring spoon','cutting board','colander','strainer'],
+      ['slotted spoon','wooden spoon','pizza cutter','ice cream scoop','garlic press','potato masher','bottle opener','corkscrew','kitchen shears/scissors','chopsticks','turner','basting brush/pastry brush','oven mitt','thermometer/meat thermometer','timer','funnel','sieve','zester','juicer','nutcracker','egg slicer','apple corer/corer','melon baller'],
+      ['microplane','mandoline','mortar and pestle/mortar/pestle','salad spinner','baster','meat tenderizer/mallet','bench scraper/dough scraper','pastry cutter/pastry blender','spider/spider strainer','skimmer','fish spatula','offset spatula','honey dipper','cheese slicer','cheese plane','pastry bag/piping bag','cookie cutter','biscuit cutter','tortilla press','ricer/potato ricer','food mill','spiralizer','citrus reamer/reamer','lemon squeezer','egg separator','cake tester','dough whisk','pie server','cake server','carving fork','cleaver','paring knife','chef knife','bread knife','boning knife','santoku','honing steel/sharpening steel','knife sharpener','jar opener','lobster cracker','oyster knife','shrimp deveiner'],
+      ['chinois','tamis/drum sieve','mezzaluna','ulu','channel knife','canele mold','madeleine pan','pastry wheel','dough docker','tamper','nakiri','usuba','deba','suribachi','molcajete','mandolin','spurtle','rolling mat/sushi mat/makisu','lame/bread lame','banneton','couche','bain marie','double boiler','chestnut knife','grapefruit spoon','strawberry huller/huller','cherry pitter','olive pitter','avocado slicer','herb stripper','herb scissors','garlic rocker','butter curler','salamander','bird beak knife/tourne knife','fish scaler','larding needle','trussing needle','poultry shears','bulb baster','fat separator','gravy separator'] ] },
+    { q: 'Name a piece of furniture', t: [
+      ['chair','table','bed','couch/sofa','desk'],
+      ['dresser','bookshelf/bookcase','stool','nightstand/bedside table','recliner','cabinet','armchair','bench','coffee table','wardrobe','ottoman'],
+      ['futon','loveseat','bunk bed','rocking chair','end table','tv stand','crib','dining table','chest of drawers','filing cabinet','hutch','shelf','vanity','headboard','sectional','high chair','bean bag/beanbag','hammock','desk chair/office chair','folding chair','patio chair','picnic table','closet','armoire'],
+      ['chaise longue/chaise lounge/chaise','divan','settee','chesterfield','daybed','trundle bed','murphy bed','canopy bed','four poster bed/four poster','sleigh bed','waterbed','cot','sideboard','credenza','buffet','china cabinet','console table','sofa table','nesting tables','tallboy','highboy','lowboy','chiffonier','secretary desk/secretary','writing desk','roll top desk','standing desk','lectern','pew','barstool','footstool','hassock','pouf/pouffe','rocker','glider','adirondack chair','wingback chair','club chair','papasan','coat rack/hat stand','umbrella stand','room divider/folding screen','bassinet','changing table','toy chest/toy box','blanket chest','hope chest','trunk','etagere','whatnot','plant stand'],
+      ['escritoire','davenport','fainting couch','recamier','tete a tete','causeuse','bergere','fauteuil','klismos','savonarola chair','windsor chair','ladderback chair','morris chair','eames chair/eames lounge chair','barcelona chair','egg chair','tulip chair','panton chair','wassily chair','throne','faldstool','misericord','tansu','kotatsu','zaisu','tatami bench','charpai','diwan','majlis','kang','armoire a glace','commode','bonheur du jour','canterbury','dumbwaiter','teapoy','torchere','gueridon','vitrine','curio cabinet','press cupboard','kas','schrank','dry sink','pie safe','jelly cupboard','welsh dresser','settle','monks bench','hall tree'] ] },
+    { q: 'Name a tool', t: [
+      ['hammer','screwdriver','wrench','saw','drill'],
+      ['pliers','tape measure/measuring tape','level','shovel','axe/ax','scissors','sander','crowbar','rake','nail gun'],
+      ['chisel','hacksaw','chainsaw','mallet','socket wrench/ratchet','allen key/allen wrench/hex key','utility knife/box cutter','vice/vise','clamp','file','stapler','staple gun','hoe','pickaxe/pick','sledgehammer','trowel','wheelbarrow','ladder','soldering iron','hot glue gun/glue gun','circular saw','jigsaw','table saw','miter saw','router','angle grinder/grinder','wire cutters','wire strippers','multimeter','pitchfork','shears','pruners','leaf blower','lawn mower'],
+      ['awl','plane/hand plane','rasp','spokeshave','drawknife','adze','hatchet','machete','scythe','sickle','mattock','tin snips','bolt cutters','pipe wrench','monkey wrench','adjustable wrench','torque wrench','impact driver','impact wrench','socket set','stud finder','chalk line','plumb bob','square/speed square/try square','t square','caulk gun/caulking gun','putty knife','scraper','heat gun','pry bar','nail set','center punch','punch','tap and die/tap/die','reamer','countersink','band saw','scroll saw','coping saw','dovetail saw','bandsaw','lathe','drill press','belt sander','orbital sander','planer','jointer','welder','torch/blowtorch','oxy acetylene torch','bench grinder','auger','post hole digger','tamper','edger','dibber','loppers','hedge trimmer','weed whacker/string trimmer','jack','creeper','feeler gauge','calipers/caliper','micrometer','vernier caliper'],
+      ['froe','twybil','bradawl','gimlet','brace and bit/brace','bit brace','spoon bit','burnisher','card scraper','marking gauge','mortise gauge','bevel gauge/sliding bevel','dividers','scribe/scriber','fid','marlinspike','swage','fuller','hardy','anvil','tongs','flatter','drift','cold chisel','star drill','bush hammer','pitching tool','claw chisel','point chisel','rifler','riffler','float','darby','hawk','jointer trowel','edging trowel','spud bar','peavey','cant hook','pickaroon','hookaroon','timber jack','log dog','come along','cumalong','block and tackle','spanner','sockets','flaring tool','tubing bender','pipe threader','cable puller','fish tape'] ] },
+    { q: 'Name a type of fabric', t: [
+      ['cotton','silk','wool','denim','polyester'],
+      ['leather','linen','velvet','satin','nylon','spandex/lycra/elastane','flannel','fleece','lace'],
+      ['cashmere','corduroy','chiffon','suede','rayon','tweed','felt','jersey','canvas','muslin','burlap/hessian','acrylic','khaki','gingham','plaid/tartan','terry cloth/terrycloth','microfiber','mesh','tulle','organza'],
+      ['taffeta','chambray','poplin','seersucker','twill','gabardine','crepe','georgette','charmeuse','damask','brocade','jacquard','chenille','velour','velveteen','mohair','alpaca','angora','merino','vicuna','tencel/lyocell','modal','viscose','bamboo','hemp','jute','ramie','oxford cloth/oxford','broadcloth','calico','percale','sateen','voile','batiste','lawn','dimity','madras','paisley','houndstooth','herringbone','boucle','sherpa','minky','oilcloth','vinyl','pleather/faux leather','neoprene','gore tex/goretex','kevlar','ripstop','cordura','duck/duck cloth','sailcloth','toile','chintz','cretonne'],
+      ['samite','sendal','sarsenet','bombazine','barathea','grosgrain','faille','moire','ottoman','peau de soie','shantung','dupioni/douppioni','tussah','pongee','habotai','crepe de chine','marocain','gazar','mikado','zibeline','barege','challis','delaine','melton','loden','boiled wool','vadmal','frieze','kersey','duffel','baize','swansdown','moleskin','fustian','drill','dungaree','jean','nankeen','osnaburg','buckram','crinoline','cheesecloth','scrim','etamine','bunting','tarlatan','marquisette','dotted swiss','eyelet','broderie anglaise','sharkskin','tricotine','cavalry twill','whipcord','covert','donegal tweed','harris tweed','kente','mudcloth/bogolan','ikat','batik','khadi','kalamkari','shibori','tapa','barkcloth','pina/pina cloth','abaca','qiviut','yak'] ] },
+    { q: 'Name an item of clothing', t: [
+      ['shirt','pants/trousers','jeans','dress','t shirt/tshirt/tee'],
+      ['skirt','jacket','hoodie/hooded sweatshirt','sweater/jumper','socks','shorts','coat','hat','shoes','underwear','scarf','gloves','suit','tie/necktie'],
+      ['sweatpants','leggings','pajamas/pyjamas','vest/waistcoat','blouse','tank top','cardigan','blazer','overalls','jumpsuit','romper','bra','boxers','briefs','beanie','cap/baseball cap','mittens','robe/bathrobe','swimsuit/bathing suit','bikini','raincoat','parka','puffer jacket/puffer','sweatshirt','polo/polo shirt','belt','tights','stockings','uniform','tuxedo','gown'],
+      ['poncho','cape','cloak','kilt','sarong','sari/saree','kimono','tunic','toga','turtleneck','crop top','camisole','corset','bodysuit','leotard','tutu','apron','bandana','balaclava','beret','fedora','bowler hat','top hat','cowboy hat','sombrero','visor','headband','suspenders/braces','cummerbund','bow tie','ascot','cravat','trench coat','pea coat/peacoat','duffel coat','anorak','windbreaker','gilet','fleece','chinos','khakis','cargo pants','capris','culottes','joggers','bell bottoms','bermuda shorts','board shorts','thong','lingerie','slip','petticoat','nightgown','onesie','dungarees','sundress','maxi dress','miniskirt','pencil skirt'],
+      ['dirndl','lederhosen','hanbok','qipao/cheongsam','ao dai','dashiki','kaftan/caftan','djellaba','thobe/thawb','abaya','burqa','hijab','niqab','chador','dhoti','lungi','kurta','salwar kameez/shalwar kameez','sherwani','lehenga','choli','dupatta','pareo','muumuu','aloha shirt','guayabera','barong tagalog/barong','serape','rebozo','huipil','gaucho pants','jodhpurs','breeches','knickerbockers','plus fours','spats','gaiters','puttees','doublet','jerkin','codpiece','ruff','farthingale','bustle','crinoline','chemise','smock','pinafore','jabot','tabard','surcoat','chasuble','cassock','surplice','stole','mantilla','fez','tam o shanter/tam','glengarry','deerstalker','fascinator','cloche','pillbox hat','trilby','homburg','panama hat','boater','ushanka','kufi','yarmulke/kippah'] ] },
+    { q: 'Name a hairstyle', t: [
+      ['ponytail','braid/braids','bun','mohawk','bob'],
+      ['pixie cut/pixie','buzz cut','crew cut','afro','dreadlocks/dreads/locs','pigtails','bangs/fringe','mullet','fade','cornrows','bald'],
+      ['undercut','man bun','top knot','french braid','fishtail braid/fishtail','dutch braid','box braids','twists','pompadour','quiff','comb over','side part','slicked back','perm','layers/layered','shag','lob','high top','flat top','space buns','half up half down','messy bun','beehive','spikes/spiky','emo','bowl cut'],
+      ['bouffant','victory rolls','finger waves','pin curls','marcel wave','chignon','french twist','updo','waterfall braid','crown braid','milkmaid braids','halo braid','bantu knots','senegalese twists','faux locs','sisterlocks','jheri curl','tapered cut','caesar cut','ivy league','taper fade','skin fade','high and tight','burst fade','drop fade','temple fade','shape up/line up','frosted tips','curtains/curtain bangs','wolf cut','hime cut','rachel','feathered hair/feathered','wedge','asymmetrical bob','a line bob','blunt cut','pageboy','shingle','eton crop','ducktail/duck tail','tonsure','queue','topknot','sidecut','rat tail/rattail','liberty spikes','fauxhawk','devilock','bowl','ringlets','sausage curls','pin straight'],
+      ['fontange','cadogan','gibson girl','apollo knot','croydon facelift','chonmage','shimada','katsura','tsubushi shimada','oseledets','sidelock/payot/payos','kiss curls','spit curls','mop top','jewfro','hi top fade','taper','scissor over comb','undercut fade','disconnected undercut','razor cut','feather cut','butterfly cut','octopus cut','jellyfish cut','hush cut','bixie','mixie','french bob','italian bob','chin length bob','inverted bob','stacked bob','grecian','psyche knot','crimped hair/crimping'] ] },
+    { q: 'Name a dance', t: [
+      ['ballet','hip hop','salsa','tango','waltz'],
+      ['tap','jazz','breakdancing/breaking/breakdance','swing','cha cha/cha cha cha','line dancing/line dance','macarena','square dance','disco','twerk/twerking','floss','moonwalk','conga','polka'],
+      ['foxtrot','rumba','samba','merengue','bachata','flamenco','irish dance/irish dancing/step dance','belly dance/belly dancing','contemporary','modern dance','lyrical','ballroom','charleston','jitterbug','lindy hop','electric slide','cupid shuffle','dougie','cha cha slide','the twist/twist','the robot/robot','dab','hula','limbo','clogging','krumping','popping','locking','voguing/vogue','shuffle','griddy','renegade','cotton eye joe','chicken dance','hokey pokey','gangnam style','soulja boy','whip','nae nae'],
+      ['paso doble','quickstep','jive','mambo','zumba','kizomba','zouk','cumbia','reggaeton','dancehall','soca','calypso','capoeira','kathak','bharatanatyam','odissi','kuchipudi','bhangra','garba','dandiya','haka','bolero','fandango','sevillanas','jota','sardana','tarantella','mazurka','polonaise','krakowiak','czardas','hora','kolo','sirtaki','zorba','hasapiko','dabke','attan','sema/whirling','highland fling','sword dance','reel','jig','hornpipe','morris dance/morris','maypole dance','ceili','cancan/can can','quadrille','cotillion','minuet','gavotte','allemande','sarabande','pavane','galliard','volta','gigue','bourree','farandole','tarantelle','shimmy','black bottom','big apple','shag','balboa','collegiate shag','hustle','bump','hand jive','stroll','mashed potato','watusi','frug','loco motion','pony','monkey','swim'],
+      ['butoh','kabuki dance/nihon buyo','bon odori','kecak','legong','barong','pendet','cham','lion dance','dragon dance','fan dance','yangge','ganggangsullae','talchum','buchaechum','tinikling','cariñosa/carinosa','sayaw sa bangko','maglalatik','pangalay','apsara','ram vong','lakhon','khon','manipuri','kathakali','mohiniyattam','sattriya','yakshagana','chhau','lavani','ghoomar','kalbelia','bihu','giddha','lezginka','hopak','trepak','kozachok','kalinka','barynya','khorovod','kazachok','halay','zeybek','horon','tsamiko','kalamatianos','pentozali','syrtos','ballos','saltarello','furlana','moresca','branle','tourdion','basse danse','estampie','carole','pyrrhic','sikinnis','cordax','emmeleia'] ] },
+    { q: 'Name a martial art', t: [
+      ['karate','kung fu','judo','taekwondo/tae kwon do','boxing'],
+      ['jiu jitsu/jujitsu/jujutsu','brazilian jiu jitsu/bjj','muay thai','wrestling','mma/mixed martial arts','kickboxing','aikido','krav maga','sumo','fencing'],
+      ['capoeira','wing chun','tai chi','kendo','ninjutsu','hapkido','sambo','jeet kune do','savate','kali/eskrima/arnis','silat','hung gar','shaolin','karate do','kyokushin','shotokan','krav','iaido','kenjutsu','kyudo','greco roman wrestling/greco roman','freestyle wrestling','lethwei','pankration'],
+      ['bajiquan','baguazhang','xingyiquan','choy li fut','wushu','sanda/sanshou','praying mantis','white crane','eagle claw','monkey kung fu','drunken boxing','shuai jiao','bokator','pradal serey','muay boran','krabi krabong','pencak silat','kuntao','glima','bartitsu','defendo','combat sambo','systema','vale tudo','luta livre','catch wrestling','shootfighting','kudo','shorinji kempo','kenpo','american kenpo','goju ryu','wado ryu','shito ryu','uechi ryu','isshin ryu','okinawan karate','tang soo do','soo bahk do','hwa rang do','ssireum','taekkyeon','gatka','kalaripayattu','varma kalai','silambam','mardani khel','kushti','pehlwani','zurkhaneh','pahlavani','yagli gures/oil wrestling','schwingen'],
+      ['bataireacht','singlestick','canne de combat','la canne','juego del palo','jogo do pau','dambe','laamb','nguni stick fighting','engolo','donga','tahtib','sqay','lerdrit','tomoi','bersilat','tarung derajat','yaw yan','sikaran','kinomutai','dumog','lua','kapu kuialua','okichitaw','hoplomachia','tegumi','tuite','te','kobudo','bojutsu','jojutsu','naginatajutsu','sojutsu','kusarigamajutsu','tessenjutsu','hojojutsu','yawara','aiki jujutsu/daito ryu','bujinkan','hojutsu','bajutsu','suijutsu','kyusho jitsu','gungdo','kumdo','haidong gumdo','sipalki','kuk sool won','yongmudo','teukgong moosul','tukong musul'] ] },
+    { q: 'Name a card game', t: [
+      ['poker','uno','go fish','blackjack','solitaire'],
+      ['crazy eights','war','spades','hearts','rummy','gin rummy','old maid','slapjack','bridge','euchre','spit/speed','egyptian ratscrew/egyptian rat screw/ers','bullshit/cheat/i doubt it'],
+      ['texas holdem/hold em/holdem','baccarat','cribbage','canasta','pinochle','president/scum/asshole','memory/concentration','pyramid','freecell','spider solitaire/spider','klondike','skip bo/skipbo','phase 10','exploding kittens','cards against humanity','magic the gathering/magic/mtg','pokemon/pokemon tcg','yu gi oh/yugioh','hearthstone','spoons','kemps','snap','nerts/nertz','golf','oh hell','mau mau'],
+      ['whist','bezique','piquet','sheepshead/schafkopf','skat','belote','tarot','scopa','briscola','tressette','durak','mus','truco','brisca','cassino','sixty six/66','schnapsen','jass','klaverjas','pitch/setback','500','five hundred','bid whist','omaha','seven card stud','five card draw','razz','pai gow','faro','chemin de fer','gin','rummy 500','contract rummy','shanghai','mahjong','hanafuda','koi koi','big two/deuces','tien len','dou dizhu','zheng shangyou','cuttle','fluxx','dominion','gwent','dobble/spot it','set','love letter','hanabi','sushi go','the mind','coup','codenames','munchkin','bang','citadels','san juan','race for the galaxy','7 wonders','star realms','ascension','legendary','netrunner','keyforge','flesh and blood','lorcana','digimon','one piece card game'],
+      ['tute','chinchon','escoba','sueca','bisca','dudo','cuarenta','truc','manille','la belote','coinche','tarocchi','minchiate','tarock','koenigrufen','cego','ombre','quadrille','boston','loo','commerce','brag','pope joan','speculation','napoleon/nap','five card loo','all fours','high low jack','cinch','smear','pedro','sixty three','auction pinochle','bid euchre','hasenpfeffer','pepper','buck euchre','sevens/fan tan/parliament','michigan','newmarket','stops','comet','pishe pasha','racing demon','pounce','russian bank','crapette','double solitaire','idiot','shithead/palace','sh*thead'] ] },
+    { q: 'Name an Olympic sport', t: [
+      ['swimming','gymnastics','track/track and field/athletics','basketball','soccer/football'],
+      ['volleyball','tennis','diving','boxing','wrestling','figure skating','ice hockey/hockey','skiing','snowboarding','fencing','golf','cycling','rowing','archery','weightlifting','judo','taekwondo','skateboarding','surfing','softball','baseball'],
+      ['beach volleyball','water polo','table tennis/ping pong','badminton','handball','rugby/rugby sevens','field hockey','equestrian','sailing','canoeing/canoe','kayaking/kayak','triathlon','modern pentathlon/pentathlon','shooting','karate','sport climbing/climbing/rock climbing','breaking/breakdancing','bobsled/bobsleigh','luge','skeleton','curling','speed skating','short track','biathlon','ski jumping','cross country skiing','alpine skiing','freestyle skiing','nordic combined','marathon','decathlon','heptathlon'],
+      ['artistic swimming/synchronized swimming','trampoline','rhythmic gymnastics','bmx','mountain biking/mountain bike','track cycling','road cycling','dressage','show jumping','eventing','marathon swimming/open water swimming','canoe slalom','canoe sprint','trap','skeet','rapid fire pistol','air rifle','pole vault','high jump','long jump','triple jump','shot put','discus','javelin','hammer throw','steeplechase','hurdles','relay','race walking/racewalking','sprint','mogul/moguls','aerials','halfpipe','slopestyle','big air','ski cross','snowboard cross','giant slalom','slalom','super g','downhill','mass start','team pursuit','flag football','lacrosse','cricket','squash'],
+      ['tug of war','croquet','jeu de paume','rackets','roque','pelota/basque pelota','polo','motorboating/motorboat racing','live pigeon shooting','standing long jump','standing high jump','rope climbing','club swinging','plunge for distance','solo synchronized swimming','military patrol','skijoring','ski ballet','speed skiing','bandy','korfball','demonstration sports','art competitions','obstacle swimming','underwater swimming','dueling pistol','running deer','cannon shooting','tandem cycling','one hand weightlifting','glima','pesapallo','kaatsen','gliding','water motorsports','canne','longue paume'] ] },
+    { q: 'Name a type of boat', t: [
+      ['canoe','kayak','sailboat','yacht','speedboat'],
+      ['rowboat','cruise ship','ship','submarine','ferry','raft','pontoon boat/pontoon','fishing boat','jet ski','tugboat','paddle boat/pedal boat','motorboat','houseboat','gondola','dinghy'],
+      ['catamaran','barge','tanker','cargo ship/container ship','aircraft carrier','battleship','destroyer','frigate','lifeboat','paddleboard/sup','trawler','schooner','steamboat','riverboat','airboat','hovercraft','pirate ship','galleon','viking ship/longship','junk','dhow','sampan','canal boat/narrowboat','skiff','dory','whaler','hydrofoil','bass boat','jon boat/johnboat','cabin cruiser','trimaran','sloop','clipper'],
+      ['ketch','yawl','cutter','brig','brigantine','barque/bark','barquentine','caravel','carrack','galley','trireme','bireme','longboat','cog','hulk','felucca','xebec','corvette','cruiser','dreadnought','ironclad','monitor','gunboat','pt boat','u boat','minesweeper','icebreaker','dredger','lightship','fireboat','pilot boat','tender','launch','punt','coracle','currach','umiak','outrigger','proa','waka','pirogue','dugout','bateau','scow','lugger','smack','drifter','seiner','longliner','crabber','shrimp boat','lobster boat','tall ship','windjammer','paddle steamer/paddlewheeler/sternwheeler','showboat','water taxi','vaporetto','bangka','jangada','reed boat','balsa raft','kon tiki','hydroplane','cigarette boat','rib/rigid inflatable boat','zodiac','wakeboard boat','ski boat','deck boat','bowrider','center console','sportfisher','trawler yacht','superyacht/megayacht','gig'],
+      ['knarr','karve','snekkja','drakkar','faering','birlinn','nef','hoy','pinnace','fluyt','pinas','fusta','galiot','galleass','lorcha','baghlah','sambuk','ghanjah','boom','jalibut','batil','zarook','shu’ai/shuai','mtepe','kattumaram','vallam','kettuvallam','padav','shikara','balangay','vinta','paraw','lepa','pinisi','jukung','perahu','prahu','sandeq','lakatoi','drua','camakau','tepukei','va’a/vaa','wa’a/waa','bugeye','skipjack','log canoe','sharpie','sneakbox','gundalow','durham boat','keelboat','flatboat','broadhorn','yorkboat/york boat','bullboat','sea bright skiff','garvey','melonseed','duckboat'] ] },
+    { q: 'Name a type of aircraft', t: [
+      ['airplane/aeroplane/plane','helicopter','jet','hot air balloon/balloon','glider'],
+      ['blimp','drone','fighter jet','jumbo jet/boeing 747/747','private jet','seaplane','biplane','space shuttle','zeppelin/airship','bomber'],
+      ['airliner','cargo plane','stealth bomber','spy plane','paraglider','hang glider','ultralight','gyrocopter/autogyro/gyroplane','float plane/floatplane','crop duster','tiltrotor/osprey','concorde','learjet','cessna','piper cub','spitfire','b 52','f 16','f 35','sr 71/blackbird','u 2','apache','black hawk','chinook','air force one','airbus a380/a380','dreamliner/787','737','harrier','warthog/a 10'],
+      ['turboprop','propeller plane/prop plane','monoplane','triplane','flying boat','amphibian','bush plane','tail dragger','trainer','interceptor','attack aircraft','ground attack','dive bomber','torpedo bomber','reconnaissance','awacs','tanker','gunship','ac 130','transport','c 130/hercules','c 5/galaxy','c 17/globemaster','an 225/mriya','beluga','dreamlifter','supersonic jet','hypersonic','rocket plane','x 15','spaceplane','vtol','stol','evtol','air taxi','quadcopter','multicopter','fixed wing drone','predator','reaper','global hawk','motor glider','sailplane','powered parachute','paramotor','jetpack','wingsuit','rotorcraft','coaxial helicopter','tandem rotor','compound helicopter','kite','dirigible','aerostat','barrage balloon','weather balloon','gas balloon'],
+      ['ornithopter','canard','flying wing','blended wing body','lifting body','ekranoplan','wing in ground effect','flying pancake','avrocar','convertiplane','tiltwing','tail sitter','coleopter','rotor kite','gyroglider','rogallo wing','parafoil','zeppelin nt','hindenburg','spruce goose/h 4 hercules','stratolaunch','white knight','spaceshiptwo','buran','x 37','dyna soar','bell x 1','me 262','me 163','stuka','zero','corsair','mustang/p 51','lancaster','b 17/flying fortress','b 29/superfortress','enola gay','wright flyer','spirit of st louis','vimy','sopwith camel','fokker','red baron','tiger moth','dc 3','constellation','stratocruiser','comet','tupolev tu 144/concordski','tu 95/bear','mig','sukhoi','yak','antonov','ilyushin','harrier jump jet','v 22','nightingale','sea king','huey/uh 1','cobra','kiowa','lynx','merlin','puma','tiger'] ] },
+    { q: 'Name a unit of measurement', t: [
+      ['inch','foot/feet','meter/metre','mile','pound'],
+      ['centimeter/centimetre','kilometer/kilometre','gram','kilogram/kilo','ounce','yard','liter/litre','gallon','second','minute','hour','degree','millimeter/millimetre','ton/tonne'],
+      ['cup','pint','quart','teaspoon','tablespoon','milliliter/millilitre','fluid ounce','acre','hectare','watt','volt','amp/ampere','ohm','calorie','joule','newton','pascal','kelvin','celsius','fahrenheit','byte','megabyte','gigabyte','bit','hertz','decibel','light year','day','week','year','mph/miles per hour','knot','psi','mole','candela'],
+      ['nautical mile','fathom','furlong','league','rod','chain','link','hand','cubit','span','stone','grain','dram','carat','karat','troy ounce','pennyweight','barrel','bushel','peck','gill','minim','cord','board foot','square foot','cubic foot','cubic meter','astronomical unit/au','parsec','angstrom','micron/micrometer','nanometer','picometer','femtometer/fermi','electronvolt/ev','erg','dyne','btu/british thermal unit','therm','horsepower','kilowatt hour/kwh','watt hour','coulomb','farad','henry','weber','tesla','gauss','siemens','lumen','lux','becquerel','gray','sievert','rem','rad','curie','roentgen','radian','steradian','arcminute','arcsecond','gradian','bar','millibar','atmosphere/atm','torr','mmhg','decade','century','millennium','fortnight','nanosecond','millisecond','microsecond','terabyte','petabyte','kilobyte','nibble'],
+      ['smoot','barn','shed','jiffy','planck length','planck time','svedberg','dobson unit','mho','statcoulomb','abampere','oersted','maxwell','gilbert','stilb','phot','nit','lambert','footcandle','foot lambert','talbot','rayleigh','jansky','solar mass','earth mass','jupiter mass','hubble','beard second','sheppey','scruple','obol','mina','talent','shekel','drachma','denier','tex','momme','line','pica','point','em','en','twip','agate','mil','thou','palm','digit','ell','perch','pole','rood','hide','virgate','oxgang','morgen','tsubo','tatami','shaku','sun','ri','li','jin','tael','catty','picul','verst','arshin','sazhen','pood','zolotnik','lot','quintal','hundredweight','firkin','kilderkin','hogshead','tun','butt','puncheon','pipe','rundlet','tierce','jeroboam','rehoboam','methuselah','salmanazar','balthazar','nebuchadnezzar','magnum'] ] },
+    { q: 'Name a bone in the human body', t: [
+      ['skull','femur','rib/ribs','spine/backbone','jaw/jawbone'],
+      ['tibia','fibula','humerus','radius','ulna','pelvis/hip bone','collarbone/clavicle','kneecap/patella','sternum/breastbone','vertebra/vertebrae','shoulder blade/scapula','tailbone/coccyx','mandible'],
+      ['phalanges/phalanx','metacarpals/metacarpal','metatarsals/metatarsal','carpals/carpal','tarsals/tarsal','cranium','sacrum','hyoid','stirrup/stapes','anvil/incus','hammer/malleus','maxilla','cheekbone/zygomatic','nasal bone','heel bone/calcaneus','ankle bone/talus','ilium','ischium','pubis','frontal bone','parietal bone','occipital bone','temporal bone','atlas','axis','cervical vertebrae','thoracic vertebrae','lumbar vertebrae'],
+      ['sphenoid','ethmoid','vomer','lacrimal','palatine','inferior nasal concha/nasal concha','scaphoid','lunate','triquetrum','pisiform','trapezium','trapezoid','capitate','hamate','navicular','cuboid','cuneiform','medial cuneiform','intermediate cuneiform','lateral cuneiform','sesamoid','xiphoid process/xiphoid','manubrium','floating rib','true rib','false rib','acromion','coracoid','olecranon','malleolus','trochanter','condyle'],
+      ['fabella','os trigonum','os peroneum','os vesalianum','os acromiale','wormian bone/sutural bone','os odontoideum','os naviculare','accessory navicular','os intermetatarseum','cyamella','pterion','asterion','bregma','lambda','nasion','inion','gonion','pogonion','sella turcica','dens','odontoid process','pedicle','lamina','spinous process','transverse process','glenoid','acetabulum','obturator foramen','foramen magnum','mastoid process','styloid process','zygomatic arch','hamulus','lingula','clivus','crista galli','cribriform plate','hallux','pollex'] ] },
+    { q: 'Name an organ in the human body', t: [
+      ['heart','brain','lungs/lung','liver','stomach'],
+      ['kidneys/kidney','skin','intestines/intestine/gut','small intestine','large intestine/colon','bladder','pancreas','appendix','spleen','eyes/eye'],
+      ['gallbladder','esophagus/oesophagus','thyroid','tongue','uterus/womb','ovaries/ovary','testes/testicles/testicle','prostate','tonsils/tonsil','larynx/voice box','trachea/windpipe','diaphragm','adrenal glands/adrenal gland','rectum','spinal cord','ears/ear','nose'],
+      ['thymus','pituitary gland/pituitary','pineal gland/pineal','hypothalamus','duodenum','jejunum','ileum','cecum/caecum','salivary glands/salivary gland','parathyroid','pharynx','epiglottis','lymph nodes/lymph node','bone marrow','placenta','cervix','fallopian tubes/fallopian tube','vagina','penis','scrotum','urethra','ureter','mammary glands/breast','cerebellum','cerebrum','brainstem','medulla','retina','cornea','lens','cochlea','sinuses','mesentery','interstitium','omentum','peritoneum'],
+      ['islets of langerhans','sweat glands','sebaceous glands','lacrimal gland','meibomian glands','bulbourethral glands/cowpers glands','seminal vesicles','epididymis','vas deferens','bartholin glands','skenes glands','corpus luteum','amygdala','hippocampus','thalamus','basal ganglia','corpus callosum','pons','choroid plexus','vomeronasal organ','organ of corti','vestibular system','semicircular canals','juxtaglomerular apparatus','tubarial glands','appendix vermiformis','gut associated lymphoid tissue','peyers patches','adenoids','palatine tonsils','lingual tonsil','uvula','pericardium','pleura','endometrium','myometrium','carotid body','aortic body','paraganglia','zuckerkandl organ','circumventricular organs','area postrema','subfornical organ'] ] },
+    { q: 'Name a mineral or rock', t: [
+      ['granite','diamond','quartz','marble','gold'],
+      ['limestone','sandstone','obsidian','basalt','salt/halite','coal','slate','iron','silver','copper','pumice','gypsum','talc','graphite','shale'],
+      ['amethyst','mica','feldspar','pyrite/fools gold','calcite','jade','topaz','emerald','ruby','sapphire','opal','garnet','turquoise','malachite','hematite','magnetite','flint','chalk','clay','gneiss','schist','quartzite','conglomerate','sulfur/sulphur','fluorite','agate','jasper','onyx','lapis lazuli','geode'],
+      ['galena','sphalerite','bauxite','cinnabar','azurite','beryl','tourmaline','zircon','olivine/peridot','pyroxene','amphibole','hornblende','augite','biotite','muscovite','orthoclase','plagioclase','dolomite','aragonite','apatite','corundum','kaolinite','serpentine','asbestos','chrysotile','vermiculite','tuff','scoria','rhyolite','andesite','diorite','gabbro','peridotite','dacite','breccia','mudstone','siltstone','travertine','tufa','coquina','chert','jet','amber','soapstone/steatite','borax','barite','celestite','selenite','alabaster','labradorite','moonstone','sunstone','rhodochrosite','rhodonite','chalcedony','carnelian','bloodstone','tigers eye','aventurine','citrine','smoky quartz','rose quartz','kyanite','staurolite','andalusite','sillimanite','garnet schist','phyllite','hornfels','migmatite','eclogite','komatiite','kimberlite','pegmatite'],
+      ['painite','taaffeite','benitoite','grandidierite','jeremejevite','musgravite','red beryl/bixbite','poudretteite','serendibite','kyawthuite','tanzanite','alexandrite','tsavorite','demantoid','spessartine','hiddenite','kunzite','spodumene','lepidolite','petalite','pollucite','tantalite','coltan','columbite','wolframite','scheelite','cassiterite','chromite','ilmenite','rutile','anatase','brookite','perovskite','pyrochlore','monazite','xenotime','bastnasite','uraninite/pitchblende','carnotite','autunite','torbernite','vanadinite','wulfenite','crocoite','dioptase','chrysocolla','smithsonite','hemimorphite','cerussite','anglesite','realgar','orpiment','stibnite','bismuthinite','molybdenite','covellite','bornite','chalcopyrite','chalcocite','cuprite','tenorite','native copper','meteorite','moldavite','tektite','fulgurite','lechatelierite','trinitite','charoite','sugilite','larimar','prehnite','zeolite','stilbite','heulandite','natrolite','scolecite','apophyllite','okenite','cavansite','novaculite','lodestone','oolite','pisolite','septarian','thundereggs','dendrite','lherzolite','dunite','harzburgite','anorthosite','norite','troctolite','trondhjemite','tonalite','monzonite','syenite','nepheline syenite','phonolite','trachyte','latite','ignimbrite','tachylite','palagonite','hyaloclastite','spilite','keratophyre'] ] },
+    { q: 'Name a type of cloud', t: [
+      ['cumulus','cirrus','stratus','nimbus','storm cloud/thundercloud/thunder cloud'],
+      ['cumulonimbus','nimbostratus','fog','rain cloud'],
+      ['altocumulus','altostratus','cirrostratus','cirrocumulus','stratocumulus','mammatus','lenticular','anvil/anvil cloud','funnel cloud','wall cloud','shelf cloud','mushroom cloud','contrail','mackerel sky','noctilucent'],
+      ['arcus','roll cloud','pileus','velum','virga','pannus','incus','fractus','castellanus','floccus','undulatus','asperitas/undulatus asperatus','fallstreak hole/hole punch cloud','kelvin helmholtz/kelvin helmholtz clouds/fluctus','nacreous/polar stratospheric','pyrocumulus/flammagenitus','orographic','banner cloud','cap cloud','morning glory cloud/morning glory','tuba','murus','cauda','scud','cumulus congestus/congestus','towering cumulus','cumulus humilis','cumulus mediocris','overshooting top','haze','mist','marine layer'],
+      ['cirrus uncinus','cirrus spissatus','cirrus fibratus','cirrus intortus','cirrus vertebratus','cirrus radiatus','cirrus duplicatus','stratus nebulosus','stratus opacus','stratus translucidus','altocumulus lenticularis','altocumulus castellanus','altocumulus floccus','stratocumulus stratiformis','cumulonimbus calvus','cumulonimbus capillatus','praecipitatio','mamma','cavum','homogenitus','silvagenitus','cataractagenitus','homomutatus','cumulus homogenitus','actinoform','hole punch','glaciation','horseshoe vortex'] ] },
+    { q: 'Name a type of mushroom or fungus', t: [
+      ['button mushroom/white mushroom','portobello/portabella','shiitake','mold/mould','yeast'],
+      ['oyster mushroom/oyster','toadstool','truffle','chanterelle','morel','cremini/crimini/baby bella','enoki','puffball','fly agaric/amanita muscaria/amanita','death cap','penicillin/penicillium'],
+      ['porcini/cep/king bolete/penny bun','lions mane','maitake/hen of the woods','reishi','chaga','cordyceps','king oyster/king trumpet','bolete','shaggy ink cap/shaggy mane','inkcap/ink cap','chicken of the woods','destroying angel','magic mushroom/psilocybin mushroom','ringworm','athletes foot','candida','black mold/black mould','bread mold','turkey tail','honey fungus/honey mushroom','wood ear','straw mushroom','lichen','rust','smut','mildew','slime mold'],
+      ['hedgehog mushroom','black trumpet/horn of plenty','trumpet chanterelle/yellowfoot','lobster mushroom','matsutake','nameko','shimeji/beech mushroom','blewit/wood blewit','parasol mushroom/parasol','fairy ring mushroom/fairy ring champignon','st georges mushroom','saffron milk cap','milk cap','russula','amethyst deceiver','deceiver','stinkhorn','earthstar','bird nest fungus/birds nest fungus','jelly fungus','witches butter','cauliflower mushroom','coral fungus','beefsteak fungus','artist conk','tinder fungus/hoof fungus','razor strop/birch polypore','dryads saddle/pheasant back','cramp balls/king alfreds cakes','dead mans fingers','jack o lantern mushroom','panther cap','false morel','deadly webcap','webcap','sulphur tuft','galerina','liberty cap','aspergillus','rhizopus','mucor','saccharomyces','ergot','botrytis/noble rot','koji','cryptococcus','histoplasma'],
+      ['ophiocordyceps','zombie ant fungus','armillaria ostoyae/humongous fungus','pholiota','pluteus','coprinopsis','psathyrella','mycena','bleeding tooth fungus','devils fingers/octopus stinkhorn','veiled lady','basket stinkhorn','dog stinkhorn','collared earthstar','barometer earthstar','pigskin poison puffball','scleroderma','pisolithus','dyeballs','tremella','snow fungus','tooth fungus','hericium','bears head tooth','lactarius indigo/indigo milk cap','blue milk cap','violet webcap','amanita caesarea/caesars mushroom','blusher','grisette','tawny grisette','false death cap','fools webcap','angel wings','velvet foot/velvet shank','scarlet elf cup','orange peel fungus','hare’s ear/hares ear','eyelash cup','green elfcup','jelly babies','earth tongue','candlesnuff fungus','dead moll’s fingers','chytrid','batrachochytrium','pilobolus','neurospora','claviceps','fusarium','alternaria','cladosporium','trichophyton','malassezia','pneumocystis'] ] },
+    { q: 'Name a cat breed', t: [
+      ['siamese','persian','maine coon','tabby','bengal'],
+      ['sphynx/sphinx/hairless','ragdoll','british shorthair','scottish fold','calico','russian blue','tuxedo','orange tabby/ginger'],
+      ['abyssinian','american shorthair','birman','burmese','devon rex','cornish rex','exotic shorthair','himalayan','norwegian forest cat','savannah','siberian','manx','turkish angora','turkish van','egyptian mau','munchkin','ocicat','tonkinese','bombay','domestic shorthair','domestic longhair','tortoiseshell/tortie'],
+      ['balinese','javanese','oriental shorthair/oriental','oriental longhair','chartreux','korat','nebelung','pixie bob','american curl','american bobtail','japanese bobtail','kurilian bobtail','laperm','selkirk rex','singapura','somali','toyger','snowshoe','havana brown','lykoi/werewolf cat','peterbald','donskoy','khao manee','cymric','burmilla','ragamuffin','highlander','chausie','serengeti','ojos azules','sokoke','australian mist','european shorthair','arabian mau','aegean','thai','cheetoh','minskin','bambino','dwelf','napoleon/minuet','tennessee rex','york chocolate','colorpoint shorthair','seychellois'],
+      ['german rex','ural rex','bohemian rex','oregon rex','kanaani','asian semi longhair/tiffanie','tiffany/chantilly','chantilly tiffany','california spangled','brazilian shorthair','mekong bobtail','karelian bobtail','toybob','skookum','lambkin','genetta','kinkalow','ukrainian levkoy','sam sawet','suphalak','foldex','british longhair','scottish straight','highland fold','burmese longhair','raas','safari','bramble','mandalay','asian smoke','bengal longhair/cashmere bengal','pantherette','jungle bob','desert lynx','highland lynx','alpine lynx','punjabi','van kedisi','cyprus cat','dragon li','li hua','kucing malaysia'] ] },
+    { q: 'Name a horse breed', t: [
+      ['arabian/arab','thoroughbred','mustang','clydesdale','quarter horse/american quarter horse'],
+      ['appaloosa','paint/paint horse','pony','shetland pony/shetland','palomino','pinto','morgan','friesian'],
+      ['shire','percheron','belgian/belgian draft','andalusian','lipizzaner/lipizzan','tennessee walking horse/tennessee walker','standardbred','miniature horse/mini horse','welsh pony/welsh','haflinger','icelandic horse/icelandic','mule','donkey','zebra','akhal teke','hanoverian','warmblood','connemara','gypsy vanner/vanner/gypsy cob','american saddlebred/saddlebred','paso fino','missouri fox trotter/fox trotter','rocky mountain horse','chincoteague pony/chincoteague'],
+      ['trakehner','holsteiner','oldenburg','dutch warmblood/kwpn','selle francais','irish draught','cleveland bay','suffolk punch','fjord/norwegian fjord','lusitano','marwari','kathiawari','barb','criollo','peruvian paso','mangalarga marchador','falabella','exmoor pony','dartmoor pony','new forest pony','highland pony','fell pony','dales pony','eriskay pony','hackney','orlov trotter','american cream draft','brumby','kiger mustang','nokota','banker horse','spanish mustang','camargue','boulonnais','ardennes','noriker','knabstrupper','frederiksborg','gotland pony','konik','przewalskis horse/przewalski horse/takhi','tarpan','caspian','turkoman','karabakh','kabardin','budyonny','don','yakutian','mongolian horse','tibetan pony','sumba','sandalwood','kiso','dosanko','misaki','yonaguni'],
+      ['marsh tacky','florida cracker','choctaw','colonial spanish','galiceno','azteca','guanzhong','datong','hequ','lijiang','balikun','jinzhou','abaco barb','sorraia','garrano','pottok','asturcon','losino','monchino','merens','auxois','trait du nord','comtois','breton','poitevin','mulassier','baudet du poitou','american mammoth jackstock','dole gudbrandsdal','nordland','lyngshest','finnhorse','estonian native','zemaitukas','hucul','bosnian mountain horse','pindos','skyros','andravida','messara','giara','esperia','bardigiano','avelignese','murgese','maremmano','salernitano','sanfratellano','sardinian anglo arab','tersk','lokai','karabair','kustanai','adaev','jabe','novokirghiz'] ] },
+    { q: 'Name a farm animal', t: [
+      ['cow','pig','chicken','horse','sheep'],
+      ['goat','duck','donkey','turkey','rooster','goose','llama','bull','hen','lamb','calf','piglet','dog','cat'],
+      ['alpaca','mule','ox/oxen','rabbit','sheepdog','cattle','barn cat','barn owl','mouse','rat','pony','heifer','steer','ram','ewe','sow','boar','billy goat','nanny goat','chick','duckling','gosling','bees/honeybee/bee','quail','guinea fowl','peacock'],
+      ['yak','water buffalo','bison/buffalo','emu','ostrich','pheasant','pigeon','dove','ferret','guinea pig','hog','gilt','barrow','wether','capon','pullet','cockerel','drake','gander','jenny','jack','hinny','filly','colt','mare','stallion','gelding','foal','kid','buck','doe','tom','poult','tilapia','catfish','trout','shrimp','silkworm','earthworm'],
+      ['zebu','gaur','gayal/mithun','banteng','bali cattle','reindeer','camel','dromedary','bactrian camel','vicuna','guanaco','rhea','cassowary','capybara','agouti','cuy','snail/escargot','cricket','mealworm','black soldier fly','bullfrog','alligator','crocodile','fallow deer','red deer','elk','muskox','eland','kiwi','muscovy duck','runner duck','pekin duck','silkie','bantam','buff orpington','rhode island red','leghorn','brahma','highland cow/highland cattle','belted galloway','jersey','guernsey','holstein','angus','hereford','longhorn','berkshire','tamworth','kunekune','mangalica','gloucestershire old spot','merino','suffolk','dorper','jacob','katahdin','nigerian dwarf','nubian','boer','angora','pygmy goat','lamancha','fainting goat/myotonic goat'] ] },
+    { q: 'Name a music genre', t: [
+      ['rock','pop','rap/hip hop','country','jazz'],
+      ['classical','r&b/rnb/rhythm and blues','metal/heavy metal','electronic/edm','blues','reggae','punk','folk','indie','gospel','soul','disco','funk','latin'],
+      ['alternative','grunge','emo','house','techno','dubstep','trap','drill','k pop/kpop','reggaeton','salsa','bluegrass','opera','swing','ska','lo fi/lofi','ambient','dance','trance','drum and bass/dnb','hardcore','screamo','pop punk','soft rock','hard rock','classic rock','new wave','synthwave','afrobeats','dancehall','bachata','cumbia','mariachi','jpop/j pop','christmas','musical theatre/broadway','soundtrack','instrumental','acoustic','singer songwriter'],
+      ['shoegaze','post rock','math rock','prog rock/progressive rock','psychedelic rock/psychedelia','krautrock','glam rock','stoner rock','doom metal','black metal','death metal','thrash metal','nu metal','metalcore','deathcore','djent','sludge','post punk','hardcore punk','riot grrrl','britpop','madchester','trip hop','downtempo','chillwave','vaporwave','hyperpop','phonk','grime','uk garage','2 step','jungle','breakbeat','big beat','idm','glitch','industrial','ebm','darkwave','coldwave','gothic rock/goth','new romantic','yacht rock','city pop','bossa nova','samba','tango','flamenco','fado','zydeco','cajun','tejano','norteno','banda','corridos','merengue','bolero','son','calypso','soca','highlife','juju','afrobeat','amapiano','gqom','kwaito','bongo flava','soukous','mbalax','rai','qawwali','bhangra','carnatic','hindustani','enka','trot','cantopop','mandopop','gregorian chant','baroque','romantic','minimalism','serialism','musique concrete','noise','drone','dub','rocksteady','lovers rock','ragga','bounce','crunk','hyphy','chopped and screwed','g funk','boom bap','conscious hip hop','horrorcore','emo rap','cloud rap','plugg','jersey club','baltimore club','footwork','juke','new jack swing','quiet storm','neo soul','motown','doo wop','rockabilly','surf rock','garage rock','power pop','jangle pop','dream pop','twee pop','bedroom pop','sophisti pop','art pop','chamber pop','baroque pop','space age pop','exotica','lounge','easy listening','muzak','polka','klezmer','barbershop','sea shanty','americana','outlaw country','honky tonk','western swing','bro country','red dirt','skiffle','celtic','bebop','cool jazz','hard bop','free jazz','fusion','smooth jazz','acid jazz','ragtime','dixieland','big band','stride','gypsy jazz/jazz manouche'],
+      ['zeuhl','rio/rock in opposition','canterbury scene','neue deutsche harte','neue deutsche welle','schlager','volksmusik','chanson','ye ye','manele','turbo folk','chalga','laiko','rebetiko','dabke','arabesque','mahraganat','shaabi','gnawa','tishoumaren/desert blues','benga','taarab','chimurenga','marrabenta','kizomba','semba','kuduro','coupe decale','zouk','compas/kompa','rara','mento','junkanoo','chutney','parang','steelpan','axe','forro','sertanejo','pagode','choro','frevo','maracatu','baile funk/funk carioca','tecnobrega','cumbia villera','chacarera','zamba','huayno','chicha','vallenato','champeta','joropo','llanera','plena','bomba','jibaro','trova','nueva cancion','gamelan','dangdut','kroncong','jaipongan','luk thung','mor lam','molam','pinpeat','opm','kundiman','gagaku','min yo/minyo','shibuya kei','visual kei','pansori','gugak','throat singing/khoomei','mugham','maqam','dastgah','ghazal','sufi rock','baul','rabindra sangeet','filmi','dappankuthu','gaana','lavani','bihu','sean nos','puirt a beul','waulking song','kulning','joik','runo song','sevdah','klapa','starogradska','hardstyle','gabber','happy hardcore','speedcore','frenchcore','breakcore','witch house','seapunk','mallsoft','future funk','nightcore','sigilkore','rage','digicore','glitchcore','drain','jerk','space rock','zolo','no wave','deathrock','horror punk','crust punk','d beat','powerviolence','grindcore','goregrind','mathcore','sasscore','skramz','blackgaze','dungeon synth','neofolk','martial industrial','power electronics','harsh noise wall','lowercase','onkyo','eai/electroacoustic improvisation','spectral music','new complexity','totalism','postminimalism'] ] },
+    { q: 'Name a type of shoe', t: [
+      ['sneakers/sneaker/trainers','boots/boot','sandals/sandal','flip flops/flip flop','high heels/heels/high heel'],
+      ['slippers/slipper','crocs','loafers/loafer','flats','cleats','running shoes','tennis shoes','dress shoes','rain boots/wellies/wellingtons/gumboots','cowboy boots','uggs/ugg boots'],
+      ['converse','vans','air jordans/jordans','oxfords/oxford','stilettos/stiletto','pumps','wedges','platforms','clogs','moccasins','espadrilles','mules','ballet flats','ballet slippers','tap shoes','hiking boots','combat boots','chelsea boots','work boots','steel toe boots','snow boots','slides','water shoes','skate shoes','basketball shoes','golf shoes','bowling shoes','boat shoes/deck shoes','mary janes','platform shoes','ankle boots','knee high boots','thigh high boots','birkenstocks'],
+      ['brogues','derbies/derby','monk straps/monk strap','wingtips','penny loafers','tassel loafers','driving moccasins','slip ons','kitten heels','peep toes','slingbacks','d orsay','gladiator sandals','huaraches','jelly shoes/jellies','geta','zori','tabi','waraji','jutti','mojari','kolhapuri','paduka','babouche','opanka','sabots','pattens','chopines','poulaines','galoshes','overshoes','spats','desert boots','chukka boots','jodhpur boots','riding boots','mukluks','kamik','valenki','jackboots','hessian boots','go go boots','creepers/brothel creepers','winklepickers','doc martens/dr martens/docs','timberlands','toms','minimalist shoes/barefoot shoes','five fingers/vibram fivefingers','spikes/track spikes','climbing shoes','cycling shoes','ski boots','snowboard boots','ice skates','roller skates','heelys'],
+      ['calceus','caligae','crepida','cothurnus','buskin','solea','pigaches','duckbill shoes','cracowes','galage','sabaton','solleret','bast shoes/lapti','pampooties','brogan','ghillies/ghillie brogues','pointe shoes','character shoes','ghillie','flamenco shoes','jazz shoes','alpargatas','abarcas','zuecos','klompen/dutch clogs','tsarouchi','charuqa','opanci','postoli','jika tabi','pokkuri','okobo','qiaotou lu','lotus shoes','khussa','peshawari chappal','nagra','kolhapuri chappal','stiletto boots','spool heels','louis heels','cuban heels','block heels','flatforms','tabi boots','sock boots'] ] },
+    { q: 'Name a holiday', t: [
+      ['christmas','halloween','thanksgiving','easter','new years/new years day/new years eve'],
+      ['valentines day/valentines','fourth of july/independence day/july 4th','hanukkah/chanukah','st patricks day/saint patricks day','memorial day','labor day','mothers day','fathers day','birthday','kwanzaa'],
+      ['diwali','ramadan','eid/eid al fitr','passover','yom kippur','rosh hashanah','chinese new year/lunar new year','day of the dead/dia de los muertos','cinco de mayo','mardi gras','presidents day','martin luther king day/mlk day','veterans day','columbus day/indigenous peoples day','juneteenth','groundhog day','april fools/april fools day','earth day','boxing day','christmas eve','good friday','palm sunday','ash wednesday','lent','holi','hogmanay','canada day','bastille day'],
+      ['eid al adha','purim','sukkot','shavuot','tu bishvat','lag baomer','simchat torah','yom hashoah','navratri','dussehra','raksha bandhan','ganesh chaturthi','janmashtami','pongal','onam','vesak/buddha day','obon','tanabata','golden week','childrens day','seollal','chuseok','tet','songkran','mid autumn festival/moon festival','dragon boat festival','qingming','lantern festival','nowruz','yalda','ashura','mawlid','guy fawkes night/bonfire night','remembrance day','anzac day','australia day','waitangi day','st andrews day','burns night','st davids day','may day','walpurgis night','midsummer','st lucia day','st nicholas day','epiphany/three kings day','candlemas','pentecost','ascension day','all saints day','all souls day','advent','carnival','oktoberfest','festivus','pi day','star wars day','talk like a pirate day','national donut day','cyber monday','black friday','tax day','arbor day','flag day','patriots day','pearl harbor day','election day','leap day'],
+      ['imbolc','beltane','lughnasadh','samhain','yule','ostara','litha','mabon','lammas','michaelmas','martinmas','twelfth night','plough monday','shrove tuesday/pancake day','maundy thursday','corpus christi','whitsun','st swithins day','st johns eve','sankthansaften','juhannus','kupala night','maslenitsa','ivan kupala','dziady','zaduszki','andrzejki','vappu','sinterklaas','koningsdag/kings day','fasnacht','fasching','krampusnacht','up helly aa','la tomatina','las fallas','san fermin','semana santa','fiesta de san juan','inti raymi','qoyllur riti','pachamama raymi','day of the little candles/dia de las velitas','las posadas','dia de la candelaria','tet trung thu','hari raya','thaipusam','deepavali','vaisakhi/baisakhi','losar','tsagaan sar','naadam','hanami','setsubun','shichi go san','hinamatsuri','kodomo no hi','seijin no hi','coming of age day','umi no hi','ullambana','hungry ghost festival','double ninth','qixi','laba','dongzhi','timkat','meskel','enkutatash','yennayer','sham el nessim','mawlid an nabi','isra and miraj','laylat al qadr','arbaeen','ghadir','nyepi','galungan','kuningan','chhath','teej','karva chauth','bhai dooj','govardhan puja','makar sankranti','lohri','bihu','ugadi','gudi padwa','vishu','puthandu','bonalu','bathukamma'] ] },
+    { q: 'Name a chess term', t: [
+      ['checkmate','check','king','queen','pawn'],
+      ['knight','bishop','rook/castle','stalemate','board/chessboard','grandmaster','opening','endgame'],
+      ['en passant','promotion','gambit','fork','pin','skewer','draw','resign','tempo','blunder','sacrifice','zugzwang','fianchetto','discovered check/discovered attack','double check','queenside','kingside','rank','file','diagonal','elo','touch move','time control','blitz','bullet','rapid','fools mate','scholars mate','sicilian/sicilian defense','queens gambit','kings gambit','ruy lopez/spanish','italian game','french defense','caro kann','london system','checkmate pattern','back rank mate/back rank'],
+      ['zwischenzug/intermezzo','desperado','outpost','isolated pawn/isolani','doubled pawns','passed pawn','backward pawn','pawn chain','pawn structure','pawn storm','hanging pawns','minority attack','opposition','triangulation','lucena position','philidor position','smothered mate','anastasias mate','arabian mate','bodens mate','legals mate','epaulette mate','perpetual check','threefold repetition','fifty move rule','insufficient material','underpromotion','exchange','j adoube','prophylaxis','blockade','overloading','deflection','decoy','interference','clearance','x ray','windmill','battery','alekhine’s gun/alekhines gun','open file','half open file','seventh rank','bad bishop','good bishop','bishop pair','fortress','swindle','tablebase','opening book','theory','novelty/tn','transposition','dragon','najdorf','scheveningen','grunfeld','kings indian','nimzo indian','queens indian','benoni','benko','dutch','slav','semi slav','catalan','english','reti','pirc','modern','scandinavian','alekhine defense','petrov/petroff','philidor defense','vienna','scotch','evans gambit','two knights','fried liver','traxler','budapest gambit','albin countergambit','stonewall','hedgehog','marshall attack','berlin defense/berlin wall','grob','bongcloud','hippopotamus/hippo','orangutan','fide','uscf','arbiter','simul/simultaneous exhibition','blindfold chess','correspondence chess','chess960/fischer random','bughouse','kriegspiel','zeitnot','flag fall','increment','delay'],
+      ['oppositions','corresponding squares','reti maneuver','vancura position','saavedra position','troitzky line','excelsior','grimshaw','novotny','plachutta','indian theme','bristol','turton','loyd turton','zepler doubling','zugzwang mutual/mutual zugzwang','trebuchet','echo','model mate','pure mate','ideal mate','selfmate','helpmate','retrograde analysis','proof game','fairy chess','nightrider','grasshopper','amazon','chancellor','archbishop','camel','zebra','giraffe','alfil','ferz','wazir','dabbaba','shatranj','makruk','shogi','xiangqi','janggi','sittuyin','chaturanga','minishogi','tsume','luft','patzer','fish','coffeehouse','woodpusher','kibitzer','kibitz','pawn grabbing','poisoned pawn','greek gift','lasker trap','elephant trap','noahs ark trap','fishing pole trap','siberian trap','tennison gambit','englund gambit','halloween gambit','jerome gambit','latvian gambit','damiano defense','owens defense','st george defense','borg defense','sodium attack','durkin attack','amar opening/paris opening','ware opening','clemenz opening','saragossa opening','mieses opening','van t kruijs','anderssen opening','larsen opening/nimzo larsen','bird opening','benko opening','trompowsky','torre attack','colle system','stonewall attack','veresov','blackmar diemer','jobava london','richter rauzer','sveshnikov','kalashnikov','accelerated dragon','taimanov','kan','paulsen','alapin','smith morra','rossolimo','moscow variation','grand prix attack','closed sicilian','wing gambit'] ] },
+    { q: 'Name a Roman emperor', t: [
+      ['julius caesar/caesar','augustus/octavian','nero','caligula','marcus aurelius'],
+      ['constantine/constantine the great','hadrian','commodus','tiberius','claudius','trajan','vespasian'],
+      ['titus','domitian','diocletian','septimius severus/severus','caracalla','antoninus pius','nerva','galba','otho','vitellius','lucius verus','justinian','theodosius','romulus augustulus','elagabalus/heliogabalus','aurelian'],
+      ['pertinax','didius julianus','geta','macrinus','severus alexander/alexander severus','maximinus thrax','gordian i','gordian ii','gordian iii','philip the arab','decius','trebonianus gallus','aemilian','valerian','gallienus','claudius gothicus','quintillus','tacitus','florianus','probus','carus','carinus','numerian','maximian','constantius chlorus/constantius i','galerius','severus ii','maxentius','licinius','maximinus daza/maximinus ii','constantine ii','constans','constantius ii','julian/julian the apostate','jovian','valentinian i/valentinian','valens','gratian','valentinian ii','arcadius','honorius','theodosius ii','valentinian iii','majorian','anthemius','julius nepos','zeno','leo i','justin','heraclius','basil ii','constantine xi'],
+      ['pupienus','balbinus','philip ii','hostilian','volusian','saloninus','postumus','tetricus','victorinus','marius','laelianus','vabalathus','zenobia','carausius','allectus','domitianus','magnentius','vetranio','nepotianus','procopius','magnus maximus','flavius victor','eugenius','constantine iii','priscus attalus','joannes','petronius maximus','avitus','libius severus','olybrius','glycerius','basiliscus','marcian','leo ii','anastasius i','justin ii','tiberius ii constantine','maurice','phocas','constans ii','constantine iv','justinian ii','leontios','tiberios iii','philippikos','anastasios ii','theodosios iii','leo iii','constantine v','leo iv','irene','nikephoros i','michael i','leo v','michael ii','theophilos','michael iii','basil i','leo vi','alexander','constantine vii','romanos i','romanos ii','nikephoros ii phokas','john i tzimiskes','constantine viii','romanos iii','michael iv','michael v','zoe','theodora','constantine ix','isaac i komnenos','alexios i komnenos','john ii komnenos','manuel i komnenos','andronikos i','isaac ii angelos','alexios iii','alexios iv','alexios v','michael viii palaiologos','andronikos ii','john v','manuel ii'] ] },
+    { q: 'Name a word that rhymes with "light"', t: [
+      ['night','bright','right','fight','kite'],
+      ['white','bite','might','sight','tight','write','flight','height','site','quite'],
+      ['knight','fright','slight','spite','delight','tonight','polite','invite','alright/all right','despite','midnight','plight','blight','byte','mite','rite','trite','sprite','smite','spright','unite','ignite','excite','recite','appetite','dynamite','satellite','termite','parasite','kryptonite','highlight','spotlight','sunlight','moonlight','daylight','twilight','starlight','flashlight','headlight','stoplight','limelight','torchlight','insight','foresight','hindsight','oversight','upright','outright','downright','birthright','copyright','playwright','overnight','fortnight','goodnight','airtight','skintight','uptight','kilobyte','megabyte','gigabyte','website','campsite','graphite','meteorite','vegemite','marmite','socialite','neophyte','acolyte','erudite','contrite','finite','reunite','incite','indict','rewrite','underwrite','overwrite','bullfight','gunfight','dogfight','firefight','prizefight','frostbite','snakebite','apatite','bauxite','calcite','dolomite','hematite','lignite','magnetite','pyrite','quartzite','anthracite','stalactite','stalagmite'],
+      ['lite','wight','bight','dight','nite','fahrenheit','israelite','canaanite','hittite','ammonite','jacobite','luddite','mennonite','moabite','sodomite','troglodyte','vulcanite','bakelite','cordite','gelignite','lyddite','melinite','proselyte','electrolyte','dendrite','cellulite','extradite','expedite','impolite','recondite','bedight','benight','affright','outfight','partite','bipartite','tripartite','sybarite','eremite','aconite','coprolite','zeolite','cryolite','ilmenite','kyanite','lepidolite','prehnite','rhodochrosite','smithsonite','sodalite','titanite','vesuvianite','wollastonite','zoisite','plebiscite'] ] },
+  );
+
+  // ---------- ONLINE CHECK (for answers that aren't on the list) ----------
+  // What a Wikipedia article has to mention for an answer to count, per prompt.
+  const KEYS = {
+    'Name a fruit': /\bfruits?\b|\bberr(y|ies)\b|citrus|\bdrupes?\b|\bmelons?\b/,
+    'Name a country in Europe': /countries in europe|european countr|member states of the (european union|council of europe)|sovereign states? in europe/,
+    'Name an animal that lives in the ocean': /marine|\bocean|\bseas?\b|\bfish(es)?\b|whales?|sharks?|cetacean|crustacean|mollus[ck]|corals?|cephalopod|echinoderm|jellyfish|pinniped/,
+    'Name a color': /\bcolou?rs?\b|shades? of|pigments?|\bhues?\b|\bdyes?\b/,
+    'Name a musical instrument': /musical instrument|percussion|string(ed)? instrument|wind instrument|brass instrument|woodwind|aerophone|chordophone|idiophone|membranophone|electrophone|keyboard instrument/,
+    'Name a planet, moon or dwarf planet in our solar system': /\bmoons? of\b|\bplanets?\b|dwarf planet|solar system|natural satellite|minor planet|trans neptunian|plutoid/,
+    'Name a dog breed': /dog breeds?|breed of dog|dog type|breeds? of (hunting |herding )?dogs?/,
+    'Name a vegetable': /vegetables?|legumes?|edible plants?|\btubers?\b|brassica|root crops?|leafy greens?|cultivars?/,
+    'Name a sport': /\bsports?\b|ball games?|racing|martial arts?|athletics|olympic|games? played|team game/,
+    'Name a part of the human body': /anatomy|human body|\borgans?\b|muscles?|\bbones?\b|glands?|limbs?|skeletal|tissues?|joints?|\bskin\b|\bnerves?\b|blood vessels?/,
+    'Name a US state': /states of the united states|\bu ?s state\b|state of the united states/,
+    'Name a bird': /\bbirds?\b|passerine|species of (bird|duck|parrot|owl|hawk|eagle)|\baves\b|waterfowl|raptors?/,
+    'Name a programming language': /programming languages?|scripting languages?|query languages?|markup languages?|assembly languages?/,
+    'Name something you find in a kitchen': /kitchen|cookware|utensils?|home appliances?|food preparation|cooking|tableware|kitchenware/,
+    'Name a capital city': /capital (city|cities)|capitals in|\bcapital of\b|national capitals?/,
+    'Name an element on the periodic table': /chemical elements?|atomic number/,
+    'Name a Greek god or goddess': /greek (gods?|goddess(es)?|deit(y|ies)|mytholog|primordial)|olympians?|\btitans?\b|titanesses?/,
+    'Name a type of cheese': /\bcheeses?\b/,
+    'Name a car brand': /car brands?|automobile|car manufacturers?|motor vehicle manufacturers?|vehicle manufacturers?|automotive|car makers?|sports car/,
+    'Name a type of tree': /\btrees?\b|conifers?|deciduous|evergreen|\bpines?\b|\boaks?\b|palms?\b|eucalypt|\bmaples?\b/,
+    'Name a gemstone': /gemstones?|\bgems?\b|jewel/,
+    'Name a mammal': /mammals?|rodents?|carnivorans?|primates?|ungulates?|marsupials?|cetaceans?|\bbats?\b|lagomorph|\bdeer\b|bovid/,
+    'Name an insect': /insects?|beetles?|moths?|butterfl|\bants?\b|\bbees?\b|wasps?|\bflies\b|\bfly\b|hemiptera|orthoptera|lepidoptera|coleoptera|diptera|hymenoptera|odonata|dragonfl|crickets?|grasshoppers?|cicadas?|termites?/,
+    'Name a type of pasta': /\bpasta\b|noodles?|dumplings?/,
+    'Name a famous painter': /painters?|\bartists?\b|paintings?|\bpainted\b/,
+    'Name a shape': /\bshapes?\b|polygons?|polyhedr|geometr|\bcurves?\b|\bsolids?\b|figures?/,
+    'Name a breakfast food': /breakfast/,
+    'Name a dinosaur': /dinosaurs?|sauropods?|theropods?|ornithischian|saurischian|ceratopsian|hadrosaur|ornithopod|ankylosaur|stegosaur/,
+    'Name a flower': /flowers?|flowering plants?|ornamental|plants? in the (family|genus)|genus of (flowering )?plants|garden plants?|perennial|wildflowers?/,
+    'Name a herb or spice': /\bherbs?\b|spices?|seasonings?|culinary|condiments?/,
+    'Name a currency': /currenc(y|ies)|monetary unit|legal tender|\bcoins?\b|cryptocurrenc/,
+    'Name a famous scientist': /scientists?|physicists?|chemists?|biologists?|mathematicians?|astronomers?|naturalists?|geologists?|inventors?|engineers?|physicians?|psychologists?|economists?|botanists?|zoologists?/,
+    'Name something that is yellow': /yellow|golden/,
+    'Name a job': /occupations?|professions?|\bjobs?\b|\bworkers?\b|\btrades?\b|employment|careers?|vocations?|practitioners?/,
+    'Name a constellation': /constellations?|asterisms?/,
+    'Name a language': /languages?\b|dialects?|\btongues?\b/,
+    'Name a board game': /board games?|tabletop games?|abstract strategy|dice games?|tile.based games?/,
+    'Name a type of weather': /weather|meteorolog|precipitation|storms?|\bwinds?\b|atmospheric|climate|cyclones?|clouds?/,
+    'Name a famous landmark': /landmarks?|monuments?|tourist attractions?|world heritage|buildings?|structures?|towers?|bridges?|palaces?|temples?|cathedrals?|castles?|museums?|statues?|national parks?|skyscrapers?|stadiums?/,
+    'Name a country in Asia': /countries in asia|asian countr|sovereign states? in asia|countries of (south|east|west|central|southeast) asia|member states of asean/,
+    'Name a country in Africa': /countries in africa|african countr|member states of the african union|sovereign states? in africa/,
+    'Name a country in South America': /countries in south america|south american countr/,
+    'Name a river': /\brivers?\b|tributar(y|ies)|\bstreams?\b|\bcreeks?\b/,
+    'Name an ocean or sea': /\boceans?\b|\bseas?\b|marginal seas?|\bgulfs?\b/,
+    'Name a mountain or mountain range': /mountains?|\bpeaks?\b|volcano(es)?|massifs?|mountain ranges?|summits?|\bhills?\b|stratovolcano/,
+    'Name an island': /islands?|archipelagos?|atolls?|islets?/,
+    'Name a reptile': /reptiles?|lizards?|snakes?|turtles?|tortoises?|crocodil|alligators?|squamat|iguanas?|geckos?|skinks?|chameleons?|vipers?|pythons?|cobras?|boas?|colubrid|elapid|testudines/,
+    'Name a type of fish': /\bfish(es)?\b|ray.finned|actinopterygii|cichlids?|cyprinid|salmonid|perciform|elasmobranch|cartilaginous/,
+    'Name a type of bread': /\bbreads?\b|flatbreads?|\bbuns?\b|\brolls?\b|baked goods?|loaf|loaves|pastr(y|ies)|leavened/,
+    'Name a dessert': /desserts?|\bcakes?\b|pastr(y|ies)|puddings?|\bsweets?\b|confection|custards?|\bpies?\b|ice cream|cookies?|biscuits?|tarts?\b|frozen dessert/,
+    'Name a drink': /\bdrinks?\b|\bcolas?\b|beverages?|cocktails?|\bteas?\b|coffee|juices?|soft drinks?|liqueurs?|\bbeers?\b|\bwines?\b|spirits?|liquors?|soda/,
+    'Name a nut or seed': /\bnuts?\b|\bseeds?\b|legumes?|kernels?|grains?|cereals?/,
+    'Name a kitchen utensil': /utensils?|kitchenware|cookware|kitchen tools?|food preparation|cooking tools?|knives|kitchen/,
+    'Name a piece of furniture': /furniture|chairs?|tables?|\bbeds?\b|\bseats?\b|seating|cabinets?|sofas?|couch|cupboards?|desks?/,
+    'Name a tool': /\btools?\b|implements?|woodworking|metalworking|gardening equipment|instruments?|devices?/,
+    'Name a type of fabric': /fabrics?|textiles?|woven|\bcloth\b|fibers?|fibres?|weaves?|knit|yarns?/,
+    'Name an item of clothing': /clothing|garments?|apparel|dresses|fashion|headgear|headwear|\bhats?\b|\bcoats?\b|trousers|skirts?|shirts?|footwear|costumes?|outerwear|undergarments?|robes?/,
+    'Name a hairstyle': /hairstyles?|haircuts?|\bhair\b/,
+    'Name a dance': /\bdances?\b|dancing|ballroom|folk dance/,
+    'Name a martial art': /martial arts?|combat sports?|self.defen[cs]e|fighting (style|system)s?|wrestling|swordsmanship|stick.fighting/,
+    'Name a card game': /card games?|playing cards?|trick.taking|poker|patience|solitaire|collectible card/,
+    'Name an Olympic sport': /olympic/,
+    'Name a type of boat': /\bboats?\b|\bships?\b|vessels?|watercraft|sailing|yachts?|canoes?|kayaks?|ship types?|rowing|warships?/,
+    'Name a type of aircraft': /aircraft|airplanes?|aeroplanes?|helicopters?|gliders?|airships?|balloons?|rotorcraft|blimps?|drones?|unmanned aerial|airliners?|fighter|bombers?|aviation/,
+    'Name a unit of measurement': /units? of (measurement|measure|length|mass|weight|volume|time|area|energy|power|pressure|information|force|temperature)|si (base |derived )?units?|imperial units?|customary units?|non.si units?/,
+    'Name a bone in the human body': /\bbones?\b|skeleton|skeletal|ossicle|osteology/,
+    'Name an organ in the human body': /\borgans?\b|glands?|viscera|organ systems?|digestive|anatomy|endocrine|lymphatic/,
+    'Name a mineral or rock': /minerals?|\brocks?\b|igneous|sedimentary|metamorphic|silicates?|\bores?\b|crystals?|gemstones?/,
+    'Name a type of cloud': /\bclouds?\b|cloud types?|\bfog\b|\bmist\b/,
+    'Name a type of mushroom or fungus': /\bfung(us|i|al)\b|mushrooms?|agaricales|basidiomycota|ascomycota|boletales|polypores?|toadstools?|yeasts?|\bmou?lds?\b|lichens?|mycolog/,
+    'Name a cat breed': /cat breeds?|breeds? of (domestic )?cats?/,
+    'Name a horse breed': /horse breeds?|breeds? of horses?|pony breeds?|breeds? of ponies|breeds? of pony/,
+    'Name a farm animal': /livestock|domesticated animals?|farm animals?|poultry|cattle|\bsheep\b|\bgoats?\b|\bpigs?\b|breeds?|aquaculture|domestic animals?/,
+    'Name a music genre': /music(al)? genres?|genres? of (music|rock|jazz|pop|electronic|folk|hip hop|metal|punk)|musical styles?|subgenres?|\bstyle of music\b|genre of/,
+    'Name a type of shoe': /\bshoes?\b|footwear|\bboots?\b|sandals?|sneakers?|slippers?|clogs?/,
+    'Name a holiday': /holidays?|festivals?|observances?|celebrations?|feasts?|\bfeast day\b|commemorat/,
+    'Name a chess term': /\bchess\b/,
+    'Name a Roman emperor': /roman emperors?|emperors? of rome|emperors of the (roman|byzantine)|byzantine emperors?|augustus/,
+  };
+  // Rhyme prompts are checked by spelling + a dictionary instead of Wikipedia.
+  const RHYMES = {
+    'Name a word that rhymes with "cat"': { re: /(^|[^aeiouy])at$|att$|atte$/, not: ['what', 'somewhat', 'whatnot'] },
+    'Name a word that rhymes with "light"': { re: /ight$|(^|[^e])ite$|yte$|eit$|ighte$/, not: ['suite', 'elite', 'petite', 'mesquite', 'granite', 'definite', 'infinite', 'opposite', 'favorite', 'favourite', 'exquisite', 'requisite', 'composite', 'respite', 'hypocrite', 'apposite', 'marguerite', 'vignette'] },
+  };
+
+  const lookCache = new Map();
+  const getJSON = async (url, ms = 6000, retry = 1) => {
+    const r = await getJSONOnce(url, ms).catch(() => null);
+    return r || (retry > 0 ? getJSON(url, ms, retry - 1) : null);
+  };
+  const getJSONOnce = async (url, ms) => {
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ac ? setTimeout(() => ac.abort(), ms) : null;
+    try { const r = await fetch(url, ac ? { signal: ac.signal } : {}); return r.ok ? await r.json() : null; }
+    finally { if (timer) clearTimeout(timer); }
+  };
+  const WIKI = 'https://en.wikipedia.org/w/api.php?format=json&formatversion=2&origin=*&';
+  const stopWords = new Set(['name', 'a', 'an', 'the', 'of', 'or', 'in', 'our', 'that', 'is', 'with', 'something', 'you', 'find', 'type', 'word', 'rhymes', 'item', 'piece', 'part', 'human', 'body', 'famous', 'on']);
+  const titleCore = (t) => norm(String(t).replace(/\s*\(.*?\)\s*/g, ' ').replace(/,.*$/, ''));
+  const nameMatches = (title, term) => {
+    const a = titleCore(title), b = norm(term);
+    if (!a || !b) return false;
+    const av = variants(a), bv = variants(b);
+    if (av.some((x) => bv.includes(x))) return true;
+    if (b.length >= 4 && lev(a, b) <= (b.length >= 8 ? 2 : 1)) return true;
+    return false;
+  };
+
+  // Returns { tier, answer, how } or null. Never throws.
+  async function lookUp(input, prompt) {
+    const key = prompt.q + '|' + norm(input);
+    if (lookCache.has(key)) return lookCache.get(key);
+    let out = null;
+    try { out = await (RHYMES[prompt.q] ? rhymeLookUp(input, prompt) : wikiLookUp(input, prompt)); }
+    catch { return { offline: true }; }                    // couldn't reach the site: don't remember this
+    lookCache.set(key, out);
+    return out;
+  }
+
+  async function rhymeLookUp(input, prompt) {
+    const R = RHYMES[prompt.q], word = norm(input).replace(/ /g, '');
+    const s = await getJSON('https://en.wiktionary.org/w/api.php?format=json&formatversion=2&origin=*&action=query&list=search&srlimit=1&srinfo=suggestion&srsearch=' + encodeURIComponent(word));
+    if (!s) throw new Error('offline');
+    const sugg = s?.query?.searchinfo?.suggestion ? norm(s.query.searchinfo.suggestion).replace(/ /g, '') : null;
+    for (const w of [word, sugg].filter(Boolean)) {
+      if (!R.re.test(w) || R.not.includes(w)) continue;
+      const hit = check(w, prompt); if (hit) return { ...hit, how: w === word ? null : 'spelling' };
+      const p = await getJSON('https://en.wiktionary.org/w/api.php?format=json&formatversion=2&origin=*&action=query&titles=' + encodeURIComponent(w));
+      if (p?.query?.pages?.some((pg) => !pg.missing)) return { tier: 4, answer: w, how: 'dictionary' };
+    }
+    return null;
+  }
+
+  // Merge every page of a continued API answer (categories get split across pages)
+  async function wikiPages(titles) {
+    const base = WIKI + 'action=query&redirects=1&prop=description|categories|extracts|pageprops&clshow=!hidden&cllimit=max&exintro=1&explaintext=1&exlimit=max&exchars=400&ppprop=disambiguation&titles=' + encodeURIComponent(titles.join('|'));
+    const pages = new Map(); let hop = [], cont = null;
+    for (let i = 0; i < 4; i++) {
+      const r = await getJSON(base + (cont ? '&' + new URLSearchParams(cont) : ''));
+      if (!r?.query) { if (!i) throw new Error('offline'); break; }
+      if (!i) hop = (r.query.normalized || []).concat(r.query.redirects || []);
+      for (const p of r.query.pages || []) {
+        const old = pages.get(p.title);
+        if (!old) pages.set(p.title, { ...p, categories: p.categories || [] });
+        else { old.categories.push(...(p.categories || [])); old.description ||= p.description; old.extract ||= p.extract; }
+      }
+      if (!r.continue) break;
+      cont = r.continue;
+    }
+    return { pages, hop };
+  }
+
+  async function wikiLookUp(input, prompt) {
+    const re = KEYS[prompt.q]; if (!re) return null;
+    const term = input.trim();
+    const nouns = norm(prompt.q.replace(/"[^"]*"/g, '')).split(' ').filter((w) => !stopWords.has(w) && w.length > 2);
+    const search = (q) => getJSON(WIKI + 'action=query&list=search&srlimit=6&srinfo=suggestion&srprop=&srsearch=' + encodeURIComponent(q));
+    const [s1, s2] = await Promise.all([search(term), search(term + ' ' + nouns.join(' '))]);
+    if (!s1 && !s2) throw new Error('offline');
+    const sugg = s1?.query?.searchinfo?.suggestion || null;
+    // A misspelling that Wikipedia corrects may already be on the list
+    if (sugg) { const hit = check(sugg, prompt); if (hit) return { ...hit, how: 'spelling' }; }
+    const words = [term, sugg].filter(Boolean);
+    const hits = [s1, s2].flatMap((s) => (s?.query?.search || []).map((h) => h.title));
+    // Candidates, best first: exactly what they typed, that plus the category word ("Passaic River"),
+    // then search results whose title is the same name
+    const titleCase = (s) => s.replace(/(^|[\s-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+    const direct = [...words, ...words.flatMap((w) => nouns.map((n) => w + ' ' + n))].flatMap((t) => [t, titleCase(t)]);
+    const similar = hits.filter((h) => words.some((w) => nameMatches(h, w)));
+    const titles = [...new Set(direct.concat(similar))].slice(0, 20);
+    const { pages, hop } = await wikiPages(titles);
+    const via = {}; hop.forEach((r) => { via[r.from] = r.to; });
+    const resolve = (t) => { for (let i = 0; i < 4 && via[t]; i++) t = via[t]; return t; };
+    const order = [...new Set(titles.map(resolve))];
+    for (const t of order) {
+      const p = pages.get(t);
+      if (!p || p.missing || (p.pageprops && 'disambiguation' in p.pageprops)) continue;
+      const text = [p.description || '', p.extract || '', ...p.categories.map((c) => c.title.replace(/^Category:/, ''))].join(' \n ').toLowerCase();
+      if (!re.test(text)) continue;
+      const name = p.title.replace(/\s*\(.*?\)\s*$/, '');
+      const onList = check(name, prompt);                   // e.g. a nickname for a listed answer
+      if (onList) return { ...onList, how: 'spelling' };
+      return { tier: 4, answer: name, how: 'wikipedia' };
+    }
+    return null;
+  }
+
+  // Reject the category word itself ("fruit" for "Name a fruit")
+  const isCategoryWord = (input, prompt) => {
+    const words = norm(prompt.q.replace(/"[^"]*"/g, '')).split(' ').filter((w) => !stopWords.has(w));
+    return variants(norm(input)).some((v) => words.includes(v) || words.join(' ') === v);
+  };
+
   // ---------- HELPERS ----------
   const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -471,6 +919,8 @@
   .reveal .nm{font-size:30px;font-weight:900;margin-top:8px;letter-spacing:.02em;animation:stamp .5s .25s cubic-bezier(.3,1.8,.5,1) both}
   @keyframes stamp{from{transform:scale(2.4);opacity:0}}
   .reveal .ans{font-size:18px;opacity:.9;margin-top:8px;animation:rise-in .4s .45s both}
+  .reveal .how{font-size:12.5px;color:#cfe6ff;opacity:.75;margin-top:6px;animation:rise-in .4s .55s both}
+  .field.checking input{opacity:.6}
   .reveal .pts{font-size:44px;font-weight:900;margin-top:6px;font-variant-numeric:tabular-nums;animation:rise-in .4s .55s both}
   .reveal .sink{font-size:13px;letter-spacing:.3em;text-transform:uppercase;opacity:.6;margin-top:10px;animation:rise-in .4s .7s both}
   .reveal.legend{border-color:rgba(255,210,90,.6);box-shadow:0 0 60px rgba(255,200,80,.35),inset 0 0 40px rgba(255,200,80,.12)}
@@ -745,6 +1195,7 @@
       setTimeout(() => $('in')?.focus(), 80);
       clearInterval(tick);
       tick = setInterval(() => {
+        if (S.pauseAt) return;              // paused while an answer is being checked online
         const left = Math.max(0, S.end - Date.now()), sec = Math.ceil(left / 1000);
         const tEl = $('t'), arc = $('arc'), ring = $('ring');
         if (tEl) tEl.textContent = sec;
@@ -756,18 +1207,34 @@
     });
   }
 
-  function submit() {
-    if (!S || S.locked) return;
+  async function submit() {
+    if (!S || S.locked || S.pauseAt) return;
     const inp = $('in'), msg = $('msg'), field = $('field');
     if (!inp) return;
     const val = inp.value.trim(); if (!val) return;
-    const n = norm(val), res = check(val, S.prompts[S.i]);
+    const prompt = S.prompts[S.i], n = norm(val);
+    const say = (text) => { msg.classList.remove('in'); void msg.offsetWidth; msg.classList.add('in'); msg.textContent = text; };
+    let res = check(val, prompt);
+    if (!res && !S.wrong.has(n) && n.length >= 2 && !isCategoryWord(val, prompt)) {
+      // Not on the list: fix the spelling and check online whether it fits (timer pauses meanwhile)
+      const mine = S, at = S.i;
+      S.pauseAt = Date.now(); inp.disabled = true; field.classList.add('checking');
+      say(`🔎 Checking “${val}”…`);
+      res = await lookUp(val, prompt);
+      var offline = !!res?.offline; if (offline) res = null;
+      if (S !== mine || S.i !== at || S.locked) return;
+      S.end += Date.now() - S.pauseAt; S.pauseAt = null;
+      inp.disabled = false; field.classList.remove('checking'); inp.focus();
+    }
+    if (res && !res.how && res.d > 0) res.how = 'spelling';
     if (res) { clearInterval(tick); finish({ input: val, ...res }); return; }
     sfx.wrong();
     field.classList.remove('shake', 'bad'); void field.offsetWidth; field.classList.add('shake', 'bad');
     setTimeout(() => field.classList.remove('bad'), 600);
-    msg.classList.remove('in'); void msg.offsetWidth; msg.classList.add('in');
-    msg.textContent = S.wrong.has(n) ? 'You already tried that one.' : `“${val}” isn't on the list — try another!`;
+    say(S.wrong.has(n) ? 'You already tried that one.'
+      : isCategoryWord(val, prompt) ? 'Too general — name a specific one!'
+      : offline ? `“${val}” isn't on the list (couldn't check online) — try another!`
+      : `“${val}” doesn't fit — try another!`);
     S.wrong.add(n); inp.value = '';
   }
 
@@ -782,6 +1249,7 @@
       <div class="em">${res ? T.emoji : '⏱️'}</div>
       <div class="nm">${res ? T.name : "Time's up!"}</div>
       <div class="ans" style="color:#e6f4ff">${res ? `“${esc(res.answer)}”` : 'The current carries you nowhere.'}</div>
+      ${res && res.how ? `<div class="how">${res.how === 'spelling' ? `✏️ read “${esc(res.input)}” as “${esc(res.answer)}”` : res.how === 'dictionary' ? '📖 checked in the dictionary — off the list!' : '🔎 checked on Wikipedia — off the list!'}</div>` : ''}
       <div class="pts" id="cnt">+0</div>
       <div class="sink" style="color:#e6f4ff">${res ? 'sinking to' : 'holding at'} ${depth.toLocaleString()} m</div></div>`, () => {
       if (res) { sfx.tier(tier); burst(18 + tier * 10); if (legend) { burst(36, '🦐', '#ffcc55'); sfx.sonar(); } }
