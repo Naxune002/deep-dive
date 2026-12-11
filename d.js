@@ -102,7 +102,8 @@
   const ROUND = 7, SECONDS = 25, MAX_DEPTH = 10935;
   const ZONES = [
     [200, 'Sunlight Zone'], [1000, 'Twilight Zone'], [4000, 'Midnight Zone'],
-    [6000, 'Abyssal Zone'], [10934, 'Hadal Zone'], [Infinity, 'Challenger Deep'],
+    [6000, 'Abyssal Zone'], [10934, 'Hadal Zone'], [10935, 'Challenger Deep'],
+    [20000, 'Under the Sea Floor'], [40000, 'The Crust'], [Infinity, 'The Mantle'],   // Unlimited only
   ];
 
   // ---------- ANSWER MATCHING ----------
@@ -585,7 +586,8 @@
     { q: 'Name a word that rhymes with "light"', t: [
       ['night','bright','right','fight','kite'],
       ['white','bite','might','sight','tight','write','flight','height','site','quite'],
-      ['knight','fright','slight','spite','delight','tonight','polite','invite','alright/all right','despite','midnight','plight','blight','byte','mite','rite','trite','sprite','smite','spright','unite','ignite','excite','recite','appetite','dynamite','satellite','termite','parasite','kryptonite','highlight','spotlight','sunlight','moonlight','daylight','twilight','starlight','flashlight','headlight','stoplight','limelight','torchlight','insight','foresight','hindsight','oversight','upright','outright','downright','birthright','copyright','playwright','overnight','fortnight','goodnight','airtight','skintight','uptight','kilobyte','megabyte','gigabyte','website','campsite','graphite','meteorite','vegemite','marmite','socialite','neophyte','acolyte','erudite','contrite','finite','reunite','incite','indict','rewrite','underwrite','overwrite','bullfight','gunfight','dogfight','firefight','prizefight','frostbite','snakebite','apatite','bauxite','calcite','dolomite','hematite','lignite','magnetite','pyrite','quartzite','anthracite','stalactite','stalagmite'],
+      ['knight','fright','slight','spite','delight','tonight','polite','invite','alright/all right','despite','midnight','plight','blight','byte','mite','rite','trite','sprite','smite','spright','unite','ignite','excite','recite','appetite','dynamite','satellite','termite','parasite','kryptonite','highlight','spotlight','sunlight','moonlight','daylight','twilight','starlight','flashlight','headlight','stoplight'],
+      ['limelight','torchlight','insight','foresight','hindsight','oversight','upright','outright','downright','birthright','copyright','playwright','overnight','fortnight','goodnight','airtight','skintight','uptight','kilobyte','megabyte','gigabyte','website','campsite','graphite','meteorite','vegemite','marmite','socialite','neophyte','acolyte','erudite','contrite','finite','reunite','incite','indict','rewrite','underwrite','overwrite','bullfight','gunfight','dogfight','firefight','prizefight','frostbite','snakebite','apatite','bauxite','calcite','dolomite','hematite','lignite','magnetite','pyrite','quartzite','anthracite','stalactite','stalagmite'],
       ['lite','wight','bight','dight','nite','fahrenheit','israelite','canaanite','hittite','ammonite','jacobite','luddite','mennonite','moabite','sodomite','troglodyte','vulcanite','bakelite','cordite','gelignite','lyddite','melinite','proselyte','electrolyte','dendrite','cellulite','extradite','expedite','impolite','recondite','bedight','benight','affright','outfight','partite','bipartite','tripartite','sybarite','eremite','aconite','coprolite','zeolite','cryolite','ilmenite','kyanite','lepidolite','prehnite','rhodochrosite','smithsonite','sodalite','titanite','vesuvianite','wollastonite','zoisite','plebiscite'] ] },
   );
 
@@ -937,7 +939,10 @@
   .unit{text-align:center;font-size:13px;letter-spacing:.35em;text-transform:uppercase;opacity:.6;margin-top:6px}
   .zone{text-align:center;font-size:22px;font-weight:900;margin-top:12px}
   .score{text-align:center;opacity:.8;margin-top:4px}
-  .tiles{display:flex;justify-content:center;gap:8px;margin-top:16px}
+  .tiles{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .streak{font-weight:800;font-size:14px;letter-spacing:.04em;display:flex;gap:14px;align-items:center;font-variant-numeric:tabular-nums}
+  .streak small{opacity:.6;font-weight:600}
+  .newbest{display:inline-block;margin-top:10px;padding:4px 12px;border-radius:99px;background:rgba(255,204,85,.15);color:#ffcc55;font-weight:800;font-size:13px;letter-spacing:.06em}
   .tiles b{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:22px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);animation:flip .5s cubic-bezier(.3,1.5,.5,1) both}
   @keyframes flip{from{transform:rotateX(90deg) scale(.6);opacity:0}}
   table{width:100%;border-collapse:collapse;font-size:14px;color:inherit}
@@ -994,8 +999,13 @@
   resize(); win.addEventListener('resize', resize);
   const PX_PER_M = () => H / 220;                          // ~220 m visible on screen
   let cam = -40, camTarget = -40, lastCam = cam;           // camera depth in metres (negative = sky)
+  let bottomless = false;                                  // Unlimited: the sea floor breaks open
+  const hash = (n) => { n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  const UNDER = [[20000, ['🪨', '🦴', '🐚', '🦀', '🪱', '🪨']], [40000, ['🪨', '💎', '🦴', '🪱', '🐛', '⛏️']], [Infinity, ['🔥', '🌋', '💎', '🔥', '🪨']]];
   const STOPS = [[-60, [120, 200, 240]], [0, [40, 150, 210]], [80, [16, 100, 170]], [200, [10, 60, 120]], [600, [8, 34, 72]],
-    [1000, [6, 20, 44]], [3000, [5, 10, 20]], [6000, [3, 6, 13]], [MAX_DEPTH, [1, 2, 5]]];
+    [1000, [6, 20, 44]], [3000, [5, 10, 20]], [6000, [3, 6, 13]], [MAX_DEPTH, [1, 2, 5]],
+    // below the sea floor (Unlimited): rock, then heat
+    [MAX_DEPTH + 80, [14, 9, 7]], [20000, [20, 11, 7]], [40000, [42, 14, 6]], [80000, [95, 30, 8]]];
   const colAt = (m) => {
     if (m <= STOPS[0][0]) return STOPS[0][1];
     for (let i = 1; i < STOPS.length; i++) if (m <= STOPS[i][0]) {
@@ -1070,7 +1080,7 @@
     }
     // trench walls below 6000 m
     if (bot > 5600) {
-      ctx.fillStyle = 'rgba(0,0,0,.85)';
+      ctx.fillStyle = cam > MAX_DEPTH + 200 ? (cam > 40000 ? 'rgba(30,6,2,.92)' : 'rgba(8,5,4,.92)') : 'rgba(0,0,0,.85)';
       for (const side of [0, 1]) {
         ctx.beginPath(); ctx.moveTo(side ? W : 0, Math.max(0, yOf(5600)));
         for (let m = Math.max(5600, Math.floor(top / 50) * 50); m <= bot + 50; m += 50) {
@@ -1080,21 +1090,44 @@
         ctx.lineTo(side ? W : 0, H); ctx.closePath(); ctx.fill();
       }
     }
-    // sea floor at Challenger Deep
+    // sea floor at Challenger Deep (in Unlimited it has a crack you sink through)
     const yf = yOf(MAX_DEPTH);
-    if (yf < H + 20) {
-      ctx.fillStyle = '#0a0d12'; ctx.beginPath(); ctx.moveTo(0, H);
-      for (let x = 0; x <= W; x += 30) ctx.lineTo(x, yf + Math.sin(x * 0.05) * 8 + Math.sin(x * 0.013) * 14);
-      ctx.lineTo(W, H); ctx.fill();
+    if (yf < H + 20 && (!bottomless || yf > -120)) {
+      const gap = bottomless ? W * 0.18 : 0, edge = (x) => yf + Math.sin(x * 0.05) * 8 + Math.sin(x * 0.013) * 14;
+      ctx.fillStyle = '#0a0d12';
+      for (const [x0, x1] of bottomless ? [[0, W / 2 - gap], [W / 2 + gap, W]] : [[0, W]]) {
+        ctx.beginPath(); ctx.moveTo(x0, bottomless ? yf + 90 : H);
+        for (let x = x0; x <= x1; x += 15) ctx.lineTo(x, edge(x) + (bottomless && (x < x0 + 30 || x > x1 - 30) ? 25 : 0));
+        ctx.lineTo(x1, bottomless ? yf + 90 : H); ctx.closePath(); ctx.fill();
+      }
       ctx.fillStyle = 'rgba(180,220,255,.5)'; ctx.font = '700 12px -apple-system,sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('CHALLENGER DEEP · 10,935 m', W / 2, yf + 40);
+      ctx.fillText(bottomless ? 'CHALLENGER DEEP · 10,935 m · NO FLOOR IN UNLIMITED' : 'CHALLENGER DEEP · 10,935 m', W / 2, yf - 34);
+    }
+    // under the floor: rock, fossils, gems, then magma
+    if (bottomless && bot > MAX_DEPTH) {
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (let s = Math.max(0, Math.floor((top - MAX_DEPTH) / 45)); s * 45 + MAX_DEPTH < bot + 45; s++) {
+        const m = MAX_DEPTH + 120 + s * 45, set = UNDER.find(([lim]) => m < lim)[1];
+        const e = set[Math.floor(hash(s * 7 + 1) * set.length)], hot = m > 40000;
+        const x = (0.08 + hash(s * 13 + 5) * 0.84) * W, y = yOf(m) + Math.sin(t * 0.6 + s) * (hot ? 6 : 1);
+        ctx.save(); ctx.globalAlpha = hot ? 0.85 : 0.55;
+        if (hot || e === '💎') { ctx.shadowColor = hot ? 'rgba(255,120,40,.9)' : 'rgba(140,220,255,.9)'; ctx.shadowBlur = 20; }
+        ctx.font = `${16 + hash(s * 3) * 20}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;
+        ctx.fillText(e, x, y); ctx.restore();
+      }
+      if (cam > 40000) {                                   // magma glow from below
+        const heat = Math.min(0.35, (cam - 40000) / 60000 + 0.08), hg = ctx.createLinearGradient(0, H * 0.4, 0, H);
+        hg.addColorStop(0, 'rgba(255,80,20,0)'); hg.addColorStop(1, `rgba(255,90,20,${heat})`);
+        ctx.fillStyle = hg; ctx.fillRect(0, 0, W, H);
+      }
     }
     // bioluminescent glints in the dark
     const dark = Math.min(1, Math.max(0, (cam - 600) / 1500));
     if (dark > 0) for (const s of glints) {
       const a = dark * (0.5 + 0.5 * Math.sin(t * s.s + s.p)) ** 6;
       if (a < 0.02) continue;
-      ctx.fillStyle = `rgba(${s.c},${a})`; ctx.shadowColor = `rgba(${s.c},1)`; ctx.shadowBlur = 12;
+      const sc = cam > MAX_DEPTH + 200 ? '255,150,70' : s.c;
+      ctx.fillStyle = `rgba(${sc},${a})`; ctx.shadowColor = `rgba(${sc},1)`; ctx.shadowBlur = 12;
       ctx.beginPath(); ctx.arc(s.x * W, s.y * H, 1.8, 0, 6.28); ctx.fill();
     }
     ctx.shadowBlur = 0;
@@ -1138,7 +1171,7 @@
     win.requestAnimationFrame(frame);
   }
   win.requestAnimationFrame(frame);
-  const diveTo = (m) => { camTarget = Math.max(0, Math.min(MAX_DEPTH, m)); meEl.style.top = (camTarget / MAX_DEPTH) * 100 + '%'; };
+  const diveTo = (m) => { camTarget = Math.max(0, bottomless ? m : Math.min(MAX_DEPTH, m)); meEl.style.top = Math.min(100, (camTarget / MAX_DEPTH) * 100) + '%'; };
 
   // ---------- SCREENS ----------
   let S = null, tick = null;
@@ -1150,8 +1183,8 @@
   const letters = (s) => [...s].map((ch, i) => `<span style="animation-delay:${-i * 0.18}s">${ch === ' ' ? '&nbsp;' : esc(ch)}</span>`).join('');
 
   function home() {
-    clearInterval(tick); S = null; camTarget = -40; meEl.style.top = '0%';
-    const best = store.get('best', 0), daily = store.get('daily:' + dateKey, null);
+    clearInterval(tick); S = null; bottomless = false; camTarget = -40; meEl.style.top = '0%';
+    const best = store.get('best', 0), daily = store.get('daily:' + dateKey, null), deep = store.get('bestUnlimited', null);
     render(`
       <div class="wordmark">${letters('DEEP DIVE')}</div>
       <p class="tag">one in a billion.</p>
@@ -1161,31 +1194,45 @@
         <li>Any <b>correct</b> answer counts — but the rarer it is, the deeper you sink.</li>
         <li>Wrong guess? Keep trying until the clock runs out.</li>
         <li>A perfect ${ROUND * 100} reaches Challenger Deep, ${MAX_DEPTH.toLocaleString()} m down.</li>
+        <li><b>Unlimited</b> has no floor: keep answering and keep sinking until the clock runs out once.</li>
       </ol>
       <div class="tiers">${TIERS.slice(1).map((t) => `<span class="pill" style="color:${t.color}">${t.emoji} ${t.name} · ${t.pts}</span>`).join('')}</div></div>
       <button class="btn" data-act="daily">${daily != null ? `✅ Daily Dive #${diveNo} · ${daily} pts — replay` : `Start Daily Dive #${diveNo}`}</button>
-      <button class="btn alt" data-act="unlimited">Unlimited</button>
+      <button class="btn alt" data-act="unlimited">Unlimited ∞${deep ? ` · best ${deep.m.toLocaleString()} m` : ''}</button>
       <p class="foot">${PROMPTS.length} prompts · ${PROMPTS.reduce((a, p) => a + p.t.flat().length, 0).toLocaleString()} answers · Personal best ${best} / ${ROUND * 100} · Esc to close</p>`);
   }
 
   function start(mode) {
     const r = mode === 'daily' ? rng([...dateKey].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)) : Math.random;
     let picks = shuffle(PROMPTS, r);
-    if (mode !== 'daily') {                       // Unlimited: play prompts you haven't seen recently first
+    if (mode !== 'daily') {                       // Unlimited: prompts you haven't seen recently come first
       const recent = store.get('recent', []);
       picks = [...picks.filter((p) => !recent.includes(p.q)), ...picks.filter((p) => recent.includes(p.q))];
-      store.set('recent', [...recent.filter((q) => !picks.slice(0, ROUND).some((p) => p.q === q)), ...picks.slice(0, ROUND).map((p) => p.q)].slice(-(PROMPTS.length - ROUND)));
     }
-    S = { mode, prompts: picks.slice(0, ROUND), i: 0, results: [] };
+    bottomless = mode === 'unlimited';
+    S = { mode, prompts: mode === 'daily' ? picks.slice(0, ROUND) : picks, i: 0, results: [] };
     sfx.splash(); burst(40); diveTo(0); setTimeout(ask, 500);
   }
+  // Unlimited never runs out: reshuffle when the queue ends, avoiding the last few asked
+  const topUp = () => {
+    if (S.mode !== 'unlimited' || S.i < S.prompts.length) return;
+    const last = S.prompts.slice(-10).map((p) => p.q);
+    const next = shuffle(PROMPTS, Math.random);
+    S.prompts.push(...next.filter((p) => !last.includes(p.q)), ...next.filter((p) => last.includes(p.q)));
+  };
+  const remember = (q) => {                        // what Unlimited has shown lately
+    const recent = store.get('recent', []).filter((x) => x !== q);
+    store.set('recent', [...recent, q].slice(-(PROMPTS.length - ROUND)));
+  };
 
   function ask() {
-    const p = S.prompts[S.i], C = 2 * Math.PI * 28;
+    topUp();
+    const p = S.prompts[S.i], C = 2 * Math.PI * 28, endless = S.mode === 'unlimited';
+    if (endless) remember(p.q);
     render(`
-      <div class="top"><div class="dots">${S.prompts.map((_, k) => `<i class="${k === S.i ? 'cur' : ''}" style="${k < S.i ? `background:${TIERS[S.results[k].tier].color};box-shadow:0 0 10px ${TIERS[S.results[k].tier].color}` : ''}"></i>`).join('')}</div>
+      <div class="top">${endless ? `<div class="streak"><span>🔥 ${S.i} <small>answered</small></span><span>${totalPts()} <small>pts</small></span></div>` : `<div class="dots">${S.prompts.map((_, k) => `<i class="${k === S.i ? 'cur' : ''}" style="${k < S.i ? `background:${TIERS[S.results[k].tier].color};box-shadow:0 0 10px ${TIERS[S.results[k].tier].color}` : ''}"></i>`).join('')}</div>`}
         <div class="ring" id="ring"><svg width="64" height="64"><circle class="bg" cx="32" cy="32" r="28"/><circle class="fg" id="arc" cx="32" cy="32" r="28" stroke-dasharray="${C}" stroke-dashoffset="0"/></svg><div class="num" id="t">${SECONDS}</div></div></div>
-      <div class="qno">Prompt ${S.i + 1} of ${ROUND}</div>
+      <div class="qno">${endless ? `Prompt ${S.i + 1} · no floor` : `Prompt ${S.i + 1} of ${ROUND}`}</div>
       <div class="card"><div class="prompt">${p.q.split(' ').map((w, i) => `<span style="animation-delay:${0.25 + i * 0.07}s">${esc(w)}</span>`).join(' ')}</div></div>
       <div class="field" id="field"><input id="in" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Something nobody else will say…" maxlength="60"></div>
       <button class="btn" data-act="submit">Dive ↓</button>
@@ -1248,7 +1295,7 @@
       ${res ? `<div class="ripple"></div><div class="ripple" style="animation-delay:.25s"></div>` : ''}
       <div class="em">${res ? T.emoji : '⏱️'}</div>
       <div class="nm">${res ? T.name : "Time's up!"}</div>
-      <div class="ans" style="color:#e6f4ff">${res ? `“${esc(res.answer)}”` : 'The current carries you nowhere.'}</div>
+      <div class="ans" style="color:#e6f4ff">${res ? `“${esc(res.answer)}”` : S.mode === 'unlimited' ? 'Your dive ends here.' : 'The current carries you nowhere.'}</div>
       ${res && res.how ? `<div class="how">${res.how === 'spelling' ? `✏️ read “${esc(res.input)}” as “${esc(res.answer)}”` : res.how === 'dictionary' ? '📖 checked in the dictionary — off the list!' : '🔎 checked on Wikipedia — off the list!'}</div>` : ''}
       <div class="pts" id="cnt">+0</div>
       <div class="sink" style="color:#e6f4ff">${res ? 'sinking to' : 'holding at'} ${depth.toLocaleString()} m</div></div>`, () => {
@@ -1258,20 +1305,25 @@
       setTimeout(step, 550);
       setTimeout(() => diveTo(depth), 700);
     });
-    setTimeout(() => { S.i++; S.i < ROUND ? ask() : results(); }, 2900);
+    const over = S.mode === 'unlimited' ? !res : S.i + 1 >= ROUND;
+    setTimeout(() => { S.i++; over ? results() : ask(); }, 2900);
   }
 
   function results() {
-    const pts = totalPts(), m = depthOf(pts), zone = zoneOf(m);
-    if (pts > store.get('best', 0)) store.set('best', pts);
+    const pts = totalPts(), m = depthOf(pts), zone = zoneOf(m), endless = S.mode === 'unlimited';
+    const answered = S.results.filter((r) => r.tier).length;
+    const prev = store.get('bestUnlimited', null), newBest = endless && answered > 0 && (!prev || m > prev.m);
+    if (newBest) store.set('bestUnlimited', { m, pts, n: answered });
+    if (!endless && pts > store.get('best', 0)) store.set('best', pts);
     if (S.mode === 'daily') store.set('daily:' + dateKey, pts);
     const rare = (p) => p.t[4].slice(0, 3).map((x) => x.split('/')[0]).join(', ');
     render(`
       <div class="card" style="text-align:center">
         <div class="big" id="bigm">0</div><div class="unit">metres deep</div>
         <div class="zone">${zone}</div>
-        <div class="score">${pts} / ${ROUND * 100} points</div>
-        <div class="tiles">${S.results.map((r, i) => `<b style="animation-delay:${0.5 + i * 0.12}s;border-color:${TIERS[r.tier].color}">${TIERS[r.tier].emoji}</b>`).join('')}</div>
+        <div class="score">${endless ? `${answered} answered · ${pts.toLocaleString()} points` : `${pts} / ${ROUND * 100} points`}</div>
+        ${newBest ? '<div class="newbest">NEW UNLIMITED BEST</div>' : endless && prev ? `<div class="hint" style="text-align:center">Best: ${prev.m.toLocaleString()} m</div>` : ''}
+        <div class="tiles">${S.results.map((r, i) => `<b style="animation-delay:${0.5 + Math.min(i, 20) * 0.12}s;border-color:${TIERS[r.tier].color}">${TIERS[r.tier].emoji}</b>`).join('')}</div>
       </div>
       <div class="card"><table>${S.results.map((r) => `<tr><td><b>${esc(r.q)}</b><div class="hint">Deep cuts: ${esc(rare(r.prompt))}</div></td>
         <td class="r" style="color:${TIERS[r.tier].color}">${r.input ? esc(r.input) : '—'}<div class="hint">${TIERS[r.tier].pts} pts</div></td></tr>`).join('')}</table></div>
@@ -1282,10 +1334,13 @@
       const up = (now) => { const f = Math.min(1, (now - t1) / dur), e = 1 - Math.pow(1 - f, 3), el = $('bigm');
         if (el) el.textContent = Math.round(m * e).toLocaleString(); if (f < 1) win.requestAnimationFrame(up); };
       win.requestAnimationFrame(up);
-      S.results.forEach((r, i) => setTimeout(() => tone(400 + r.tier * 120, 0.15, 'triangle', 0.08), 500 + i * 120));
-      if (m >= MAX_DEPTH) burst(60, '🦐', '#ffcc55');
+      S.results.slice(0, 20).forEach((r, i) => setTimeout(() => tone(400 + r.tier * 120, 0.15, 'triangle', 0.08), 500 + i * 120));
+      if (m >= MAX_DEPTH || newBest) burst(60, '🦐', '#ffcc55');
     });
-    S.share = `🦐 DEEP DIVE${S.mode === 'daily' ? ' #' + diveNo : ''}\n${S.results.map((r) => TIERS[r.tier].emoji).join('')}\n${pts}/${ROUND * 100} · ${m.toLocaleString()} m (${zone})`;
+    const em = S.results.map((r) => TIERS[r.tier].emoji);
+    S.share = endless
+      ? `🦐 DEEP DIVE ∞\n${em.slice(0, 30).join('')}${em.length > 30 ? ` +${em.length - 30}` : ''}\n${answered} answered · ${pts} pts · ${m.toLocaleString()} m (${zone})`
+      : `🦐 DEEP DIVE${S.mode === 'daily' ? ' #' + diveNo : ''}\n${em.join('')}\n${pts}/${ROUND * 100} · ${m.toLocaleString()} m (${zone})`;
   }
 
   function share(btn) {
