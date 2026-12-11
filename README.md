@@ -1,6 +1,6 @@
 # Deep Dive
 
-Play: [https://naxune002.github.io/](https://cdn.jsdelivr.net/gh/Naxune002/deep-dive@4649ef6/deepdive.svg)
+Play: https://naxune002.github.io/https://cdn.jsdelivr.net/gh/Naxune002/deep-dive@4649ef6/deepdive.svg
 From any site's console: `import('https://naxune002.github.io/d.js')`
 
 ## Files
